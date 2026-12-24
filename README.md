@@ -1,6 +1,6 @@
 # Chrome RAM Saver & Monitor
 
-Version 1.0.0 · Manifest V3 · Chrome 111 or later
+Version 1.1.0 · Manifest V3 · Chrome 111 or later
 
 Monitor open tabs and enabled extensions, protect important sites and discard
 inactive tabs to free memory. The extension runs locally without dependencies,
@@ -21,30 +21,39 @@ separate profile for testing.
 4. Use **Reload** on the extension card after changing files. To stop all
    automatic discards by this extension, disable it on `chrome://extensions`.
 
-The popup listens for changes while open. **Focused** is the selected tab in
-each window. **Using RAM** means a background tab has not been discarded.
-**RAM Freed** means Chrome reports the tab as discarded. These are states,
-not measured memory usage. **Active Extensions** includes all enabled
-extensions, including this one, regardless of whether their workers are awake.
+The popup listens for changes while open. **In front** is the selected tab in
+each window. **Still loaded** means a background tab has not been put to sleep.
+**Sleeping** means Chrome reports the tab as discarded. These are states,
+not measured memory usage. Click a tab row to open that tab. **Enabled
+extensions** includes this extension, whether or not its worker is awake.
 Only local icons are used; remote favicons fall back to initials. The two
 lists scroll independently and share space when both are expanded.
 
+The toolbar badge shows how many tabs are sleeping. **Aa** switches the light
+or dark theme. The choice is saved on this computer. Until you pick one, the
+popup follows the system theme.
+
 ## Freezing tabs
 
-- Choose **Auto-freeze after**: 1, 2 (default), 5, or 10 minutes. Changing
-  the delay starts a fresh countdown on all eligible tabs. The choice is
-  kept in `chrome.storage.local` as `freezeDelay` in minutes.
-- **Timer Active** marks a background tab with a pending alarm. It still
-  counts under **Using RAM**. Returning to it cancels its timer without
-  resetting other tabs' deadlines. Chrome can deliver alarms late after sleep.
-- **Freeze Background Tabs Now** skips the delay across all windows but
-  uses the same safety checks. The tab stays in the tab strip and reloads
-  when selected. **Save unfinished work first**: a reload may lose unsaved
-  page state. Pin tabs you want to keep loaded.
+- Turn **Sleep unused tabs** off to stop automatic sleeping. **Pause** holds
+  it for 15, 30, or 60 minutes. The delay can be 1, 2, 5, or 10 minutes, or
+  a custom value from 1 to 120. Changing the delay starts a fresh countdown.
+- **Sleeps in** marks a background tab with a pending alarm. Returning to it
+  cancels its timer without resetting other tabs. Chrome can deliver alarms
+  late after sleep.
+- **Sleep background tabs** skips the delay across all windows.
+  **This window** does the same for the current window only. A tab stays in
+  the tab strip and reloads when selected. **Save unfinished work first.**
 - Only inactive HTTP(S) and file tabs are candidates. Active, discarded,
-  pinned, audible, navigating (`pendingUrl`), internal and non-discardable
-  tabs are skipped. Media protection uses Chrome's `audible` flag; silent
-  video isn't detected. Whitelisted sites are also skipped.
+  pinned, audible, grouped, navigating (`pendingUrl`), internal and
+  non-discardable tabs are skipped. Media protection uses Chrome's `audible`
+  flag; silent video isn't detected. Sites you keep loaded are also skipped.
+- **Close duplicate tabs** closes extra copies of the same exact address.
+  It keeps the tab in front, and it leaves pinned or audible copies open.
+- Keyboard shortcuts: Alt+Shift+R opens the popup, Alt+Shift+S sleeps
+  background tabs, and Alt+Shift+P pauses or resumes automatic sleeping.
+  Right-click a page to sleep this tab, wake it, or keep the site loaded.
+  A notification appears when tabs are put to sleep.
 
 The service worker uses one-shot `chrome.alarms` named `tab_freeze_<tabId>`.
 It rechecks each tab before discard and reconciles timers on startup and
@@ -53,12 +62,13 @@ of active alarms per extension; tabs without an alarm have no countdown.
 
 ## Domain whitelist
 
-- Select **Whitelist Current Site** on a web page to protect its hostname and
-  subdomains. **Manage** opens the editor: enter a domain or HTTP(S) URL,
+- Select **Keep this site loaded** on a web page to protect its hostname and
+  subdomains. **Sites** opens the editor: enter a domain or HTTP(S) URL,
   select **Add**, or use the × on a tag to remove it.
-- `localhost` and `127.0.0.1` are protected by default. You can remove either
-  or both. The `whitelist` array in `chrome.storage.local` survives restarts
-  and updates, even when empty.
+- `localhost` and `127.0.0.1` are kept loaded by default. You can remove either
+  or both. The `whitelist` array survives restarts and updates, even when empty.
+  The delay, site list, minimum tab count, and per-site delays are also saved
+  in `chrome.storage.sync` when Chrome sync is available.
 - The editor strips ports, paths and protocols. Internationalized names use
   the browser's ASCII form (Punycode). `github.com` covers `docs.github.com`
   but not `notgithub.com`. Adding `docs.github.com` does not cover its parent.
@@ -72,10 +82,20 @@ of active alarms per extension; tabs without an alarm have no countdown.
 The counter adds **150 MB** per confirmed discard by this extension, whether
 automatic or manual. Skips, failures and discards by Chrome itself don't count.
 The cumulative estimate is not a measurement of current RAM use. Reopening
-a tab doesn't subtract from it. At 1,024 MB it switches to GB. **Reset**
-clears only `totalSavedMB` in `chrome.storage.local`, not settings or timers.
-The popup listens for local storage changes, so the total updates even when
+a tab doesn't subtract from it. At 1,024 MB it switches to GB. The popup also
+shows today's estimate. Daily totals are kept for 14 days in `savingsByDay`.
+**Reset** clears the lifetime total and the daily history, not settings or
+timers. The popup listens for storage changes, so the total updates even when
 an alarm fires while the popup is open.
+
+## Settings page
+
+Open the sliders button in the popup. You can choose a conservative, balanced,
+or aggressive preset, set a minimum number of open tabs before automatic
+sleeping starts, and give a site its own delay. **Save settings file** and
+**Load settings file** export or restore the delay, site list, and per-site
+rules. The RAM estimate is not included. **Show this computer’s RAM** asks for
+optional `system.memory` access and shows memory used by the whole computer.
 
 ## Build the Chrome Web Store ZIP
 
@@ -83,7 +103,7 @@ Run these commands from the project root (Node.js 22+ and Python 3.9+,
 standard libraries only; neither is needed to run the extension):
 
 ```sh
-node --test tests/background.test.mjs
+node --test tests/background.test.mjs tests/memory.test.mjs tests/backup.test.mjs
 python3 tests/test_package.py
 python3 tools/package.py
 ```
@@ -91,15 +111,15 @@ python3 tools/package.py
 The packaging script verifies the manifest, icons and archive contents. It
 produces two ZIPs. They have the same permissions and functionality:
 
-- **`dist/ram-saver-monitor-1.0.0-store.zip`** — upload this file. Its name,
+- **`dist/ram-saver-monitor-1.1.0-store.zip`** — upload this file. Its name,
   toolbar title and popup document title are **RAM Saver & Monitor** to
   avoid using a browser trademark as part of the product name. See Google's
   [branding guidelines](https://developer.chrome.com/docs/webstore/branding).
-- **`dist/ram-saver-monitor-1.0.0-local.zip`** — exact unpacked files,
+- **`dist/ram-saver-monitor-1.1.0-local.zip`** — exact unpacked files,
   preserving the name **Chrome RAM Saver & Monitor**. Use this for local testing.
 
-Each ZIP has `manifest.json` at the root alongside `background.js`,
-`domains.js`, `popup.html`, `popup.css`, `popup.js`, and the three PNG icons.
+Each ZIP has `manifest.json` at the root alongside the popup, settings page,
+worker scripts, and the three PNG icons.
 Don't zip the project root, upload a source archive, or include test data,
 developer tools, private keys or a CRX. Release ZIPs are generated locally
 and are not committed. On Windows, `py -3` can replace `python3`.
@@ -156,20 +176,18 @@ See [Chrome's local packing instructions](https://developer.chrome.com/docs/exte
 **Description**
 
 RAM Saver & Monitor helps free memory without closing your tabs. See open
-tabs, their activity and discard states, and the enabled extensions in your
-browser. Choose a 1, 2, 5 or 10 minute delay, or discard eligible background
-tabs immediately. Automatic discarding starts with a two-minute delay.
+tabs and enabled extensions, sleep unused background tabs after a delay you
+choose, or sleep them now. You can sleep only the current window, close extra
+copies of the same page, and keep chosen sites loaded.
 
-Protect sites and their subdomains with a whitelist. Active, pinned,
-audible and internal browser tabs are skipped. Discarded pages reload
-when selected, so save unfinished work and protect sites you need to keep
-loaded. The savings counter is an estimate of 150 MB per successful discard,
-not a measurement of RAM use.
+Active, pinned, audible, grouped and internal browser tabs are skipped.
+Sleeping pages reload when selected, so save unfinished work. The savings
+counter is an estimate of 150 MB per successful discard, not a measurement
+of RAM use. A toolbar badge shows how many tabs are sleeping.
 
-Tab titles, URLs, activity states and extension information are processed
-locally for the monitor and discard rules. Only preferences, whitelisted
-hostnames and the cumulative estimate are saved in local extension storage.
-No browsing data or extension inventory is sent to the developer or third parties.
+Tab titles, URLs, activity states and extension information stay on the
+device. Delay, site list and per-site rules can sync with Chrome if you use
+Chrome sync. No browsing data is sent to the developer or third parties.
 
 ## Chrome Web Store privacy justifications
 
@@ -203,10 +221,27 @@ or title. No alarm information is transmitted.
 
 **`storage`**
 
-`chrome.storage.local` saves only the delay, protected hostnames and cumulative
-estimated MB saved. Local storage change events keep the popup and worker
-in sync. Users can remove domains and reset the estimate. These settings
-are not synced to an account or transmitted off the device by the extension.
+`chrome.storage.local` saves the delay, protected hostnames, cumulative
+estimate and daily history. The delay, site list, minimum tab count and
+per-site delays are also written to `chrome.storage.sync` so they can follow
+a signed-in Chrome profile. The extension does not send this data to the
+developer.
+
+**`contextMenus`**
+
+The page menu offers Sleep this tab, Wake this tab, and Keep this site loaded.
+The menu does not read page contents.
+
+**`notifications`**
+
+A notification says how many tabs were put to sleep. It does not include tab
+titles or addresses.
+
+**`system.memory` (optional)**
+
+If the user turns on the RAM reading on the settings page, the extension
+reads total and available memory for the whole computer. The reading is not
+stored or transmitted.
 
 **Remote code: No.** All executable code ships inside the extension. It
 loads no remote scripts, libraries or executable content.

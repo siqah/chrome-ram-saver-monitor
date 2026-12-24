@@ -1,6 +1,6 @@
 # Privacy policy — RAM Saver & Monitor
 
-Applies to version 1.0.0, including the local build named Chrome RAM Saver & Monitor.
+Applies to version 1.1.0, including the local build named Chrome RAM Saver & Monitor.
 
 RAM Saver & Monitor processes browser information on your device to display
 tab states and enabled extensions, protect sites you choose, and discard
@@ -22,15 +22,22 @@ eligible inactive tabs. No account is required.
 
 ## What stays on the device
 
-The extension stores your selected delay, whitelisted hostnames and cumulative
-estimated RAM savings in `chrome.storage.local`. The estimate adds 150 MB
-for each successful discard by the extension. It is not a log of sites or
-individual tabs. The extension does not save tab titles, full URLs, browsing
-history or a list of installed extensions.
+The extension stores your selected delay, whitelisted hostnames, cumulative
+estimated RAM savings and a 14-day daily history in `chrome.storage.local`.
+The estimate adds 150 MB for each successful discard by the extension. It is
+not a log of sites or individual tabs. The delay, site list, minimum tab
+count and per-site delays are also saved in `chrome.storage.sync` when Chrome
+sync is available, so they can follow your signed-in Chrome profile. The
+extension does not save tab titles, full URLs, browsing history or a list of
+installed extensions.
+
+If you allow it, the settings page reads this computer’s total and available
+memory. That reading is shown on the page and is not stored.
 
 Browser-managed alarms contain a tab ID and a scheduled time. They are
 one-shot timers, cleared when a tab is closed or becomes ineligible, and
-reconciled when the browser starts. The extension does not use cloud sync.
+reconciled when the browser starts. Notifications say only how many tabs
+were put to sleep.
 
 ## Sharing and limited use
 
@@ -48,11 +55,12 @@ requirements. See the [Chrome Web Store User Data FAQ](https://developer.chrome.
 ## Your controls and retention
 
 Settings and the estimate remain in your browser profile until you change
-them or uninstall the extension. Use **Manage** to view or remove protected
-domains, **Reset** to clear the estimate, or **Auto-freeze after** to change
-the delay. Disable the extension to stop its scheduled actions. Removing
-the extension through `chrome://extensions` clears its local extension data.
-There is no developer-side copy to delete.
+them or uninstall the extension. Use **Sites** to view or remove protected
+domains, **Reset** to clear the estimate and daily history, or the delay
+menu to change when tabs sleep. Disable the extension to stop its scheduled
+actions. Removing the extension through `chrome://extensions` clears its
+local extension data. Chrome may also keep synced settings with your Google
+account until you remove them there. There is no developer-side copy to delete.
 
 For questions, use the developer contact on the extension's Chrome Web Store
 listing.

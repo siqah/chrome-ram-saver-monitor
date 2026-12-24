@@ -11,8 +11,10 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    "manifest.json", "background.js", "domains.js", "popup.html", "popup.js",
-    "popup.css", "icon16.png", "icon48.png", "icon128.png",
+    "manifest.json", "background.js", "domains.js", "backup.js", "theme.js",
+    "memory.js", "popup.html", "popup.js", "popup.css", "optimization.html",
+    "optimization.js", "rules.js", "pages.css", "icon16.png", "icon48.png",
+    "icon128.png",
 }
 
 
@@ -33,7 +35,10 @@ class PackageTest(unittest.TestCase):
                         self.assertEqual(packaged["name"], name)
                         self.assertEqual(packaged["action"]["default_title"], name)
                         self.assertIn(f"<title>{escape(name)}</title>", archive.read("popup.html").decode())
-                        self.assertCountEqual(packaged["permissions"], ["tabs", "management", "alarms", "storage"])
+                        self.assertCountEqual(packaged["permissions"], [
+                            "tabs", "management", "alarms", "storage", "contextMenus", "notifications",
+                        ])
+                        self.assertEqual(packaged["optional_permissions"], ["system.memory"])
                         self.assertNotIn("host_permissions", packaged)
                         for file in EXPECTED - {"manifest.json", "popup.html"}:
                             self.assertEqual(archive.read(file), (source / file).read_bytes())
