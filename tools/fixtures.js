@@ -1,0 +1,58 @@
+// Local UI fixture, never shipped in the unpacked extension.
+(() => {
+  const svg = content => "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${content}</svg>`
+  );
+  const tabs = [
+    {
+      title: "My Drive - Google Drive", active: true,
+      favIconUrl: svg(`<path fill="#14ae60" d="M0 16 8 2h8L4 23Z"/>
+        <path fill="#ffca28" d="M8 2h8l8 14-4 7Z"/><path fill="#448aff" d="M0 16h24l-4 7H4Z"/>
+        <path fill="#067e48" d="m8 2 4 7 4-7Z"/><path fill="#1967d2" d="M0 16h8l-4 7Z"/>
+        <path fill="#ea4335" d="M16 16h8l-4 7Z"/>`),
+    },
+    {
+      title: "GitHub - microsoft/vscode: Visual Studio Code",
+      favIconUrl: svg(`<circle cx="12" cy="12" r="12" fill="white"/>
+        <path fill="#15161e" d="M9 24v-3q-4 1-5-2l-2-2q2 0 3 1 1 2 4 1l1-2q-6-1-6-6 0-2 2-4L6 4l4 1h4l4-1v3q2 2 2 4 0 5-6 6l1 2v5Z"/>`),
+    },
+    {
+      title: "Design System – Figma",
+      favIconUrl: svg(`<path fill="#f24e1e" d="M12 0H8a4 4 0 1 0 0 8h4Z"/>
+        <path fill="#ff7262" d="M12 0h4a4 4 0 1 1 0 8h-4Z"/>
+        <path fill="#a259ff" d="M12 8H8a4 4 0 1 0 0 8h4Z"/>
+        <circle cx="16" cy="12" r="4" fill="#1abcfe"/>
+        <path fill="#0acf83" d="M12 16H8a4 4 0 1 0 4 4Z"/>`),
+    },
+    {
+      title: "Lofi Hip Hop Radio - YouTube", discarded: true,
+      favIconUrl: svg(`<rect y="3.5" width="24" height="17" rx="5" fill="#ff1234"/>
+        <path fill="white" d="M10 8v8l7-4Z"/>`),
+    },
+    {
+      title: "Inbox (12) - Gmail", discarded: true,
+      favIconUrl: svg(`<path fill="#4285f4" d="M0 7v14h5V10Z"/><path fill="#34a853" d="M24 7v14h-5V10Z"/>
+        <path fill="#ea4335" d="M0 7q0-6 5-3l7 5 7-5q5-3 5 3v2l-12 9L0 9Z"/>
+        <path fill="#fbbc04" d="M19 4q5-3 5 3v2l-5 4Z"/><path fill="#c5221f" d="M5 4Q0 1 0 7v2l5 4Z"/>`),
+    },
+  ];
+  const extensions = [
+    { id: "monitor", name: "Chrome RAM Saver & Monitor" },
+    { name: "Grammarly", icons: [{ size: 32, url: svg(`<circle cx="12" cy="12" r="12" fill="#12b899"/>
+      <path fill="none" stroke="white" stroke-width="2.2" d="M17 8a6.5 6.5 0 1 0 1 6h-6m6 0v5"/>`) }] },
+    { name: "uBlock Origin", icons: [{ size: 32, url: svg(`<path fill="#e14045" d="M1 4 12 1l11 3q0 14-11 20Q1 18 1 4"/>
+      <path fill="#b51d2b" d="m12 1 11 3q0 14-11 20Z"/>
+      <path stroke="white" fill="none" stroke-width="2" d="M8 8v5a4 4 0 0 0 8 0V8"/>`) }] },
+  ].map(ext => ({ ...ext, enabled: true, type: "extension" }));
+  const listeners = new EventTarget();
+  const api = methods => new Proxy(methods, {
+    get: (target, key) => target[key] ?? { addListener: fn => listeners.addEventListener(key, fn) },
+  });
+  const preview = {
+    runtime: { id: "monitor", getURL: file => location.origin + "/" + file },
+    tabs: api({ query: async () => structuredClone(tabs) }),
+    management: api({ getAll: async () => structuredClone(extensions) }),
+  };
+  // A normal web page cannot query Chrome's private extension APIs.
+  Object.assign(window.chrome ??= {}, preview);
+})();
