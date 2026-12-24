@@ -265,6 +265,8 @@ li { gap: 10px; height: 31px; color: var(--muted); padding: 0 2px; }
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .badge svg { width: 13px; height: 13px; stroke-width: 2; }
+.tab-action { display: grid; place-items: center; flex: none; width: 25px; height: 25px; color: var(--violet); margin-left: -5px; }
+.tab-action svg { width: 16px; height: 16px; }
 .enabled { background: none; color: var(--muted); font-weight: 450; padding-right: 3px; gap: 7px; }
 .enabled::before { background: var(--green); }
 dialog {

@@ -76,9 +76,9 @@ function browser(...initialTabs) {
     } });
     vm.runInContext(source, context);
   }
-  async function send(type, domain) {
+  async function send(type, domain, tabId) {
     const result = await new Promise(resolve => {
-      assert.equal(chrome.runtime.onMessage.dispatch({ type, domain }, {}, resolve), true);
+      assert.equal(chrome.runtime.onMessage.dispatch({ type, domain, tabId }, {}, resolve), true);
     });
     await drain();
     return result;
@@ -133,6 +133,12 @@ test("a pause survives startup and resumes with fresh deadlines", async () => {
   b.settings.pauseUntil = Date.now() - 1;
   await b.chrome.alarms.onAlarm.emit({ name: "resume_automation" });
   assert.deepEqual([...b.alarms.keys()], ["tab_freeze_1"]);
+});
+
+test("single-tab freeze never falls back to bulk and respects exclusions", async () => {
+  const b = browser({ id: 1 }, { id: 2 }, { id: 3, pinned: true });
+  for (const id of [2, 3, 99]) await b.send("freezeTab", null, id);
+  assert.deepEqual(b.discards, [2]);
 });
 
 test("activation preserves unrelated deadlines and closing removes the timer", async () => {

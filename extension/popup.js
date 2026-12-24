@@ -70,6 +70,27 @@ function showList(id, rows, emptyMessage, count = rows.length) {
   list.replaceChildren(...rows);
 }
 
+function tabAction(row, tab, label, type, icon) {
+  const button = document.createElement("button");
+  button.title = label;
+  button.setAttribute("aria-label", `${label}: ${tab.title || tab.id}`);
+  button.className = "tab-action";
+  button.append(icon.cloneNode(true));
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const result = await chrome.runtime.sendMessage({ type, tabId: tab.id });
+      if (!result || result.error) throw new Error("Tab unavailable");
+      feedback.textContent = result.frozen ? "1 tab frozen." : "Tab no longer eligible.";
+    } catch {
+      feedback.textContent = "Couldn’t update this tab.";
+    } finally {
+      refresh("tabs");
+    }
+  });
+  row.append(button);
+}
+
 function renderTabs() {
   const failed = failures.has("tabs");
   const protectedSite = isWhitelisted(activeUrl, whitelist);
@@ -106,6 +127,10 @@ function renderTabs() {
       const label = row.querySelector(".badge");
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · RAM Freed");
+    }
+    if (state === "using" && !protectedTab && !tab.pinned && !tab.audible &&
+        tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
+      tabAction(row, tab, "Freeze tab", "freezeTab", $("#freeze svg"));
     }
     return row;
   });

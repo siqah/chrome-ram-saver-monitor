@@ -115,9 +115,9 @@ async function recordSavings(count) {
   await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB });
 }
 
-async function freezeNow() {
+async function freezeNow(tabId = null) {
   const [tabs, { whitelist }] = await Promise.all([chrome.tabs.query({}), settings()]);
-  const candidates = tabs.filter(tab => eligible(tab, whitelist));
+  const candidates = tabs.filter(tab => (tabId === null || tab.id === tabId) && eligible(tab, whitelist));
   const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id, whitelist)));
   const frozen = results.filter(result => result === "frozen").length;
   // Neither bookkeeping failure should hide confirmed discards or prevent
@@ -197,6 +197,10 @@ chrome.alarms.onAlarm.addListener(alarm => {
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   let task;
   switch (message?.type) {
+    case "freezeTab":
+      if (!Number.isInteger(message.tabId)) return;
+      task = () => freezeNow(message.tabId);
+      break;
     case "freezeNow": task = freezeNow; break;
     case "addDomain":
     case "removeDomain": task = () => editWhitelist(message); break;
