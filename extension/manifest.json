@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Chrome RAM Saver & Monitor",
   "version": "1.0.0",
-  "description": "Monitor open tabs, their memory states, and enabled extensions in a live, local dashboard.",
+  "description": "Monitor tabs and enabled extensions, then free memory by discarding inactive background tabs on a timer or on demand.",
   "permissions": ["tabs", "management", "alarms", "storage"],
   "background": {
     "service_worker": "background.js"
