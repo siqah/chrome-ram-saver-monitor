@@ -49,8 +49,8 @@ function browser(...initialTabs) {
     },
     alarms: {
       onAlarm: event(),
-      create: async (name, { delayInMinutes }) => {
-        alarms.set(name, { name, scheduledTime: ++clock + delayInMinutes * 60000 });
+      create: async (name, { delayInMinutes, when }) => {
+        alarms.set(name, { name, scheduledTime: when ?? ++clock + delayInMinutes * 60000 });
       },
       get: async name => alarms.get(name),
       getAll: async () => [...alarms.values()],
@@ -123,6 +123,16 @@ test("installation and bulk freeze exclude unsafe tabs, even across a worker res
   assert.equal((await b.freeze()).frozen, 1);
   assert.deepEqual(b.discards, [1]);
   assert.equal(b.alarms.size, 0);
+});
+
+test("a pause survives startup and resumes with fresh deadlines", async () => {
+  const b = browser({ id: 1 });
+  b.settings.pauseUntil = Date.now() + 900000;
+  await b.chrome.runtime.onStartup.emit();
+  assert.deepEqual([...b.alarms.keys()], ["resume_automation"]);
+  b.settings.pauseUntil = Date.now() - 1;
+  await b.chrome.alarms.onAlarm.emit({ name: "resume_automation" });
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_1"]);
 });
 
 test("activation preserves unrelated deadlines and closing removes the timer", async () => {

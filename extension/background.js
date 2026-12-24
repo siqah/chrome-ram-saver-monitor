@@ -5,6 +5,7 @@ importScripts("domains.js");
 const PREFIX = "tab_freeze_";
 const alarmName = id => `${PREFIX}${id}`;
 const SAVED_MB_PER_TAB = 150;
+const RESUME = "resume_automation";
 
 function eligible(tab, whitelist) {
   if (!tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.active || tab.discarded ||
@@ -16,13 +17,13 @@ function eligible(tab, whitelist) {
 }
 
 async function settings() {
-  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true } =
-    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze"]);
+  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true, pauseUntil = 0 } =
+    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil"]);
   if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
     throw new Error("Cannot verify the domain whitelist");
   }
   const delayInMinutes = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
-  return { delayInMinutes, whitelist, automatic: autoFreeze === true };
+  return { delayInMinutes, whitelist, pauseUntil, automatic: autoFreeze === true && pauseUntil <= Date.now() };
 }
 
 async function initialize() {
@@ -57,7 +58,7 @@ async function getTab(id) {
 }
 
 async function syncAll(restart = false) {
-  const [tabs, alarms, { delayInMinutes, whitelist, automatic }] = await Promise.all([
+  const [tabs, alarms, { delayInMinutes, whitelist, automatic, pauseUntil }] = await Promise.all([
     chrome.tabs.query({}), chrome.alarms.getAll(), settings(),
   ]);
   const wanted = new Set(tabs.filter(tab => automatic && eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
@@ -69,6 +70,10 @@ async function syncAll(restart = false) {
     else if (!restart) wanted.delete(name);
   }
   await Promise.all(obsolete);
+  const resume = alarms.find(alarm => alarm.name === RESUME);
+  if (pauseUntil > Date.now()) {
+    if (resume?.scheduledTime !== pauseUntil) await chrome.alarms.create(RESUME, { when: pauseUntil });
+  } else if (resume) await chrome.alarms.clear(RESUME);
   // Don't start another queued operation while some timer writes are still
   // in flight, even if Chrome rejects one (for example at its alarm limit).
   const created = await Promise.allSettled(
@@ -139,7 +144,9 @@ chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
 chrome.runtime.onStartup.addListener(() => enqueue(initialize));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze) enqueue(() => syncAll(Boolean(changes.freezeDelay)));
+  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) {
+    enqueue(() => syncAll(Boolean(changes.freezeDelay)));
+  }
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => enqueue(async () => {
@@ -160,6 +167,14 @@ chrome.tabs.onReplaced.addListener((added, removed) => enqueue(async () => {
 }));
 
 chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === RESUME) {
+    enqueue(async () => {
+      const { pauseUntil } = await settings();
+      if (pauseUntil && pauseUntil <= Date.now()) await chrome.storage.local.set({ pauseUntil: 0 });
+      else await syncAll();
+    });
+    return;
+  }
   const match = /^tab_freeze_(\d+)$/.exec(alarm.name);
   if (!match) return;
   enqueue(async () => {

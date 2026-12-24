@@ -195,7 +195,7 @@ async function loadPreferences() {
   const revision = ++revisions.preferences;
   const savingsRevision = revisions.savings;
   try {
-    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB", "autoFreeze"]);
+    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB", "autoFreeze", "pauseUntil"]);
     if (revision !== revisions.preferences) return;
     const { freezeDelay, totalSavedMB, whitelist: domains = DEFAULT_WHITELIST } = prefs;
     if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
@@ -205,6 +205,12 @@ async function loadPreferences() {
     delay.disabled = false;
     automatic.checked = prefs.autoFreeze !== false;
     automatic.disabled = false;
+    const paused = automatic.checked && prefs.pauseUntil > Date.now();
+    $("#pause").disabled = !automatic.checked;
+    $("#pause").value = "0";
+    $("#pause").hidden = Boolean(paused);
+    $("#resume").hidden = !paused;
+    if (paused) $("#resume").title = `Paused until ${new Date(prefs.pauseUntil).toLocaleTimeString()}`;
     whitelist = domains;
     renderDomains();
     // An alarm or reset can update the counter while this read is in flight.
@@ -276,16 +282,21 @@ reset.addEventListener("click", async () => {
   }
 });
 
-automatic.addEventListener("change", async () => {
+async function setAutomation(minutes = 0) {
   automatic.disabled = true;
   feedback.textContent = "";
   try {
-    await chrome.storage.local.set({ autoFreeze: automatic.checked });
+    await chrome.storage.local.set({
+      autoFreeze: automatic.checked, pauseUntil: minutes ? Date.now() + minutes * 60000 : 0,
+    });
   } catch {
     feedback.textContent = "Couldn’t save automation settings.";
   }
   await loadPreferences();
-});
+}
+automatic.addEventListener("change", () => setAutomation());
+$("#pause").addEventListener("change", () => setAutomation(Number($("#pause").value)));
+$("#resume").addEventListener("click", () => setAutomation());
 
 delay.addEventListener("change", async () => {
   delay.disabled = true;
@@ -366,7 +377,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     revisions.savings++;
     renderSavings(changes.totalSavedMB.newValue);
   }
-  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze) loadPreferences();
+  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) loadPreferences();
 });
 for (const event of ["onInstalled", "onUninstalled", "onEnabled", "onDisabled"]) {
   chrome.management[event].addListener(() => refresh("extensions"));

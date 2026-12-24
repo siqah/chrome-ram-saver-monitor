@@ -66,6 +66,13 @@
     <section class="controls" aria-label="Tab freezing">
       <div class="automation">
         <label><input id="automatic" type="checkbox" role="switch" disabled> Auto-freeze</label>
+        <select id="pause" aria-label="Pause automatic freezing" disabled>
+          <option value="0">Pause</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+          <option value="60">60 min</option>
+        </select>
+        <button id="resume" hidden>Resume</button>
         <select id="delay" aria-label="Freeze delay" disabled>
           <option value="1">1 min</option>
           <option value="2" selected>2 mins</option>

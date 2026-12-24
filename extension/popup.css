@@ -136,7 +136,7 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
 #automatic::before { content: ""; display: block; width: 12px; height: 12px; background: white; border-radius: 50%; }
 #automatic:checked { background: var(--violet); }
 #automatic:checked::before { transform: translateX(13px); background: #251948; }
-#delay {
+#delay, #pause, #resume {
   margin-left: auto;
   height: 30px;
   padding: 0 8px;
@@ -147,7 +147,9 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
   background: #252632;
   cursor: pointer;
 }
-#delay:hover { border-color: var(--violet); }
+#resume { color: var(--green); }
+#delay { width: 94px; }
+#delay:hover, #pause:hover { border-color: var(--violet); }
 #freeze {
   justify-content: center;
   width: 100%;
