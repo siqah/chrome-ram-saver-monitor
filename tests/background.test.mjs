@@ -47,6 +47,13 @@ function browser(...initialTabs) {
       onInstalled: event(), onStartup: event(), onMessage: event(),
       sendMessage: async () => {},
     },
+    action: {
+      badge: "",
+      title: "",
+      setBadgeText: async ({ text }) => { chrome.action.badge = text; },
+      setBadgeBackgroundColor: async () => {},
+      setTitle: async ({ title }) => { chrome.action.title = title; },
+    },
     alarms: {
       onAlarm: event(),
       create: async (name, { delayInMinutes, when }) => {
@@ -58,7 +65,8 @@ function browser(...initialTabs) {
     },
     tabs: {
       onCreated: event(), onUpdated: event(), onRemoved: event(), onActivated: event(), onReplaced: event(),
-      query: async () => structuredClone([...tabs.values()]),
+      query: async (filter = {}) => structuredClone([...tabs.values()].filter(tab =>
+        Object.entries(filter).every(([key, value]) => tab[key] === value))),
       get: async id => {
         if (!tabs.has(id)) throw new Error("Tab closed");
         return { ...tabs.get(id) };
@@ -374,6 +382,19 @@ test("closing duplicates keeps the front tab and leaves pinned or audible copies
   const result = await b.send("closeDuplicates");
   assert.equal(result.closed, 1);
   assert.deepEqual([...b.tabs.keys()], [1, 3, 4, 5, 6, 7]);
+});
+
+test("the toolbar badge counts sleeping tabs and clears when none remain", async () => {
+  const b = browser({ id: 1 }, { id: 2, discarded: true });
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.chrome.action.badge, "1");
+  assert.match(b.chrome.action.title, /1 sleeping tab/);
+  await b.freeze();
+  assert.equal(b.chrome.action.badge, "2");
+  b.tabs.get(1).discarded = false;
+  b.tabs.get(2).discarded = false;
+  await b.chrome.tabs.onUpdated.emit(1, { discarded: false });
+  assert.equal(b.chrome.action.badge, "");
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {

@@ -61,6 +61,26 @@ function notifyPopup() {
   chrome.runtime.sendMessage({ type: "timersChanged" }).catch(() => {});
 }
 
+async function updateBadge() {
+  if (!chrome.action?.setBadgeText) return;
+  try {
+    const tabs = await chrome.tabs.query({ discarded: true });
+    const count = tabs.length;
+    await chrome.action.setBadgeBackgroundColor({ color: "#3f6b45" });
+    await chrome.action.setBadgeText({ text: count ? String(count) : "" });
+    const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
+    const saved = Number.isSafeInteger(totalSavedMB) && totalSavedMB > 0 ? totalSavedMB : 0;
+    const estimate = saved >= 1024 ? `${(saved / 1024).toFixed(1)} GB` : `${saved} MB`;
+    await chrome.action.setTitle({
+      title: count
+        ? `${count} sleeping ${count === 1 ? "tab" : "tabs"} · about ${estimate} freed`
+        : "Chrome RAM Saver & Monitor",
+    });
+  } catch {
+    // A badge failure should not interrupt freezing.
+  }
+}
+
 async function getTab(id) {
   try {
     return await chrome.tabs.get(id);
@@ -95,6 +115,7 @@ async function syncAll(restart = false) {
     [...wanted].map(([name, delayInMinutes]) => chrome.alarms.create(name, { delayInMinutes }))
   );
   notifyPopup();
+  await updateBadge();
   if (created.some(result => result.status === "rejected")) {
     throw new Error("Some tab timers could not be created");
   }
@@ -110,6 +131,7 @@ async function syncTab(id, restart = false) {
     await chrome.alarms.create(name, { delayInMinutes: delayFor(tab, prefs) });
     notifyPopup();
   }
+  await updateBadge();
 }
 
 async function discardIfEligible(id, whitelist) {
@@ -129,6 +151,7 @@ async function recordSavings(count) {
   const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
   const previous = Number.isSafeInteger(totalSavedMB) && totalSavedMB >= 0 ? totalSavedMB : 0;
   await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB });
+  await updateBadge();
 }
 
 async function freezeNow(tabId = null) {
@@ -214,7 +237,10 @@ chrome.tabs.onUpdated.addListener((id, changes) => {
     enqueue(() => syncTab(id, "url" in changes));
   }
 });
-chrome.tabs.onRemoved.addListener(() => enqueue(syncAll));
+chrome.tabs.onRemoved.addListener(() => enqueue(async () => {
+  await syncAll();
+  await updateBadge();
+}));
 chrome.tabs.onReplaced.addListener((added, removed) => enqueue(async () => {
   await chrome.alarms.clear(alarmName(removed));
   await syncTab(added);
@@ -244,6 +270,7 @@ chrome.alarms.onAlarm.addListener(alarm => {
       if (result === "failed") await syncTab(id);
     } finally {
       notifyPopup();
+      await updateBadge();
     }
   });
 });
@@ -274,6 +301,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     case "resetSavings":
       task = async () => {
         await chrome.storage.local.set({ totalSavedMB: 0 });
+        await updateBadge();
         return { ok: true };
       };
       break;
