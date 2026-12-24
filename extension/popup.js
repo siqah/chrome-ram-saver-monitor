@@ -81,7 +81,8 @@ function tabAction(row, tab, label, type, icon) {
     try {
       const result = await chrome.runtime.sendMessage({ type, tabId: tab.id });
       if (!result || result.error) throw new Error("Tab unavailable");
-      feedback.textContent = result.frozen ? "1 tab frozen." : "Tab no longer eligible.";
+      feedback.textContent = result.restored ? "Tab restored." :
+        result.frozen ? "1 tab frozen." : "Tab no longer eligible.";
     } catch {
       feedback.textContent = "Couldn’t update this tab.";
     } finally {
@@ -128,6 +129,7 @@ function renderTabs() {
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · RAM Freed");
     }
+    if (state === "freed") tabAction(row, tab, "Restore tab", "restoreTab", $("#refresh svg"));
     if (state === "using" && !protectedTab && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
       tabAction(row, tab, "Freeze tab", "freezeTab", $("#freeze svg"));

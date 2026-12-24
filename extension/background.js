@@ -194,9 +194,21 @@ chrome.alarms.onAlarm.addListener(alarm => {
   });
 });
 
+async function restoreTab(id) {
+  const tab = await getTab(id);
+  if (!tab?.discarded) return { restored: false };
+  await chrome.tabs.update(id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true });
+  return { restored: true };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   let task;
   switch (message?.type) {
+    case "restoreTab":
+      if (!Number.isInteger(message.tabId)) return;
+      task = () => restoreTab(message.tabId);
+      break;
     case "freezeTab":
       if (!Number.isInteger(message.tabId)) return;
       task = () => freezeNow(message.tabId);
