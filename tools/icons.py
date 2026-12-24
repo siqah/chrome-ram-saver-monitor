@@ -26,11 +26,14 @@ def chunk(kind, data):
 
 
 def png(size):
+    # The Web Store expects square artwork in the central 96px of a 128px icon.
+    padding = 16 if size == 128 else 0
+    scale = 32 / (size - 2 * padding)
     raw = bytearray()
     for y in range(size):
         raw.append(0)
         for x in range(size):
-            samples = [pixel((x + (i + .5)/4) * 32/size, (y + (j + .5)/4) * 32/size)
+            samples = [pixel((x - padding + (i + .5)/4) * scale, (y - padding + (j + .5)/4) * scale)
                        for i in range(4) for j in range(4)]
             visible = [sample for sample in samples if sample[3]]
             if visible:
