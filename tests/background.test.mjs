@@ -47,6 +47,7 @@ function browser(...initialTabs) {
       onInstalled: event(), onStartup: event(), onMessage: event(),
       sendMessage: async () => {},
     },
+    commands: { onCommand: event() },
     action: {
       badge: "",
       title: "",
@@ -395,6 +396,21 @@ test("the toolbar badge counts sleeping tabs and clears when none remain", async
   b.tabs.get(2).discarded = false;
   await b.chrome.tabs.onUpdated.emit(1, { discarded: false });
   assert.equal(b.chrome.action.badge, "");
+});
+
+test("keyboard commands sleep background tabs and toggle a 30 minute pause", async () => {
+  const b = browser({ id: 1 }, { id: 2, active: true });
+  await b.chrome.runtime.onStartup.emit();
+  await b.chrome.commands.onCommand.emit("sleep-background");
+  assert.deepEqual(b.discards, [1]);
+  b.tabs.get(1).discarded = false;
+  await b.chrome.commands.onCommand.emit("pause-sleeping");
+  assert.equal(b.settings.autoFreeze, true);
+  assert.ok(b.settings.pauseUntil > Date.now());
+  assert.equal(b.alarms.has("tab_freeze_1"), false);
+  await b.chrome.commands.onCommand.emit("pause-sleeping");
+  assert.equal(b.settings.pauseUntil, 0);
+  assert.ok(b.alarms.has("tab_freeze_1"));
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {

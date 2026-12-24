@@ -12,6 +12,20 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "Open RAM Saver"
+    },
+    "sleep-background": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Sleep background tabs"
+    },
+    "pause-sleeping": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Pause or resume automatic sleeping"
+    }
+  },
   "action": {
     "default_title": "Chrome RAM Saver & Monitor",
     "default_popup": "popup.html",

@@ -311,4 +311,20 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   return true; // Keep the response channel open while the operation completes.
 });
 
+if (chrome.commands?.onCommand) {
+  chrome.commands.onCommand.addListener(command => {
+    if (command === "sleep-background") enqueue(() => freezeNow());
+    if (command === "pause-sleeping") {
+      enqueue(async () => {
+        const { autoFreeze = true, pauseUntil = 0 } = await chrome.storage.local.get(["autoFreeze", "pauseUntil"]);
+        const paused = autoFreeze !== false && pauseUntil > Date.now();
+        await chrome.storage.local.set({
+          autoFreeze: true,
+          pauseUntil: paused ? 0 : Date.now() + 30 * 60000,
+        });
+      });
+    }
+  });
+}
+
 if (chrome.permissions) importScripts("memory.js");
