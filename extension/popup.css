@@ -12,7 +12,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; width: 360px; }
+body { margin: 0; width: 360px; font: inherit; }
 main { padding: 0 16px 12px; background: var(--surface); }
 button, summary {
   cursor: pointer;
@@ -154,8 +154,8 @@ li { gap: 10px; height: 36px; color: var(--muted); padding: 0 2px; }
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  color: #e4ddff;
-  background: #40395b;
+  color: hsl(var(--hue) 90% 86%);
+  background: hsl(var(--hue) 32% 28%);
   font-size: 11px;
   font-weight: 650;
 }

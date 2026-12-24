@@ -49,8 +49,8 @@
     get: (target, key) => target[key] ?? { addListener: fn => listeners.addEventListener(key, fn) },
   });
   const preview = {
-    runtime: { id: "monitor", getURL: file => location.origin + "/" + file },
-    tabs: api({ query: async () => structuredClone(tabs) }),
+    runtime: { id: "monitor" },
+    tabs: api({ query: async () => tabs.map(tab => ({ active: false, discarded: false, ...tab })) }),
     management: api({ getAll: async () => structuredClone(extensions) }),
   };
   // A normal web page cannot query Chrome's private extension APIs.

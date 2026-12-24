@@ -10,8 +10,9 @@ const revisions = { tabs: 0, extensions: 0 };
 const failures = new Set();
 
 function stateOf(tab) {
-  if (tab.discarded) return "freed";
-  return tab.active ? "focused" : "using";
+  // A newly activated tab can still be marked discarded while it reloads.
+  if (tab.active) return "focused";
+  return tab.discarded ? "freed" : "using";
 }
 
 function createRow(name, iconUrl, state) {
@@ -20,11 +21,11 @@ function createRow(name, iconUrl, state) {
   title.textContent = title.title = name;
 
   const icon = row.querySelector(".icon");
-  const initial = Array.from(name.trim())[0]?.toUpperCase() || "•";
+  const initial = [...name.trim()][0]?.toUpperCase() || "•";
+  icon.style.setProperty("--hue", (initial.codePointAt(0) * 137) % 360);
   icon.textContent = initial;
   // Avoid contacting sites again just to retrieve their favicons.
-  if (iconUrl && (iconUrl === chrome.runtime.getURL("icon48.png") ||
-      /^(data:image\/|chrome:\/\/extension-icon\/|chrome-extension:\/\/)/i.test(iconUrl))) {
+  if (iconUrl === "icon48.png" || /^(data:image\/|chrome:\/\/extension-icon\/|chrome-extension:\/\/)/i.test(iconUrl)) {
     const image = new Image();
     image.alt = "";
     image.loading = "lazy";
@@ -90,7 +91,7 @@ function renderExtensions(items) {
     .map(ext => {
       const icons = [...(ext.icons || [])].sort((a, b) => a.size - b.size);
       const icon = icons.find(item => item.size >= 32) || icons.at(-1);
-      const url = ext.id === chrome.runtime.id ? chrome.runtime.getURL("icon48.png") : icon?.url;
+      const url = ext.id === chrome.runtime.id ? "icon48.png" : icon?.url;
       return createRow(ext.name, url);
     });
   showList("extensions", rows, "No enabled extensions.");
