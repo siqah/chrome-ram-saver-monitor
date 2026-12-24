@@ -141,6 +141,20 @@ test("single-tab freeze never falls back to bulk and respects exclusions", async
   assert.deepEqual(b.discards, [2]);
 });
 
+test("crossing the minimum open-tab count schedules and clears timers", async () => {
+  const b = browser({ id: 1 }, { id: 2, active: true });
+  b.settings.minTabs = 3;
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.alarms.size, 0);
+  b.tabs.set(3, { id: 3, url: "https://site.test" });
+  await b.chrome.tabs.onCreated.emit(b.tabs.get(3));
+  assert.equal(b.alarms.size, 2);
+  b.tabs.delete(3);
+  await b.chrome.tabs.onRemoved.emit(3);
+  assert.equal(b.alarms.size, 0);
+  assert.equal((await b.freeze()).frozen, 1);
+});
+
 test("activation preserves unrelated deadlines and closing removes the timer", async () => {
   const b = browser({ id: 1 }, { id: 2 }, { id: 3, active: true });
   b.alarms.set("tab_freeze_99", { name: "tab_freeze_99" });

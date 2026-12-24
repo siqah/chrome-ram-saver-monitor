@@ -17,13 +17,13 @@ function eligible(tab, whitelist) {
 }
 
 async function settings() {
-  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true, pauseUntil = 0 } =
-    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil"]);
+  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true, pauseUntil = 0, minTabs = 1 } =
+    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil", "minTabs"]);
   if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
     throw new Error("Cannot verify the domain whitelist");
   }
   const delayInMinutes = Number.isInteger(freezeDelay) && freezeDelay >= 1 && freezeDelay <= 120 ? freezeDelay : 2;
-  return { delayInMinutes, whitelist, pauseUntil, automatic: autoFreeze === true && pauseUntil <= Date.now() };
+  return { delayInMinutes, whitelist, pauseUntil, minTabs, automatic: autoFreeze === true && pauseUntil <= Date.now() };
 }
 
 async function initialize() {
@@ -58,10 +58,11 @@ async function getTab(id) {
 }
 
 async function syncAll(restart = false) {
-  const [tabs, alarms, { delayInMinutes, whitelist, automatic, pauseUntil }] = await Promise.all([
+  const [tabs, alarms, { delayInMinutes, whitelist, automatic, pauseUntil, minTabs }] = await Promise.all([
     chrome.tabs.query({}), chrome.alarms.getAll(), settings(),
   ]);
-  const wanted = new Set(tabs.filter(tab => automatic && eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
+  const enabled = automatic && tabs.length >= minTabs;
+  const wanted = new Set(tabs.filter(tab => enabled && eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
   const obsolete = [];
   for (const { name } of alarms) {
     if (!name.startsWith(PREFIX)) continue;
@@ -87,8 +88,8 @@ async function syncAll(restart = false) {
 
 async function syncTab(id) {
   const name = alarmName(id);
-  const [tab, { delayInMinutes, whitelist, automatic }] = await Promise.all([getTab(id), settings()]);
-  if (!automatic || !eligible(tab, whitelist)) {
+  const [tab, { delayInMinutes, whitelist, automatic, minTabs }] = await Promise.all([getTab(id), settings()]);
+  if (!automatic || !eligible(tab, whitelist) || (minTabs > 1 && (await chrome.tabs.query({})).length < minTabs)) {
     if (await chrome.alarms.clear(name)) notifyPopup();
   } else if (!await chrome.alarms.get(name)) {
     await chrome.alarms.create(name, { delayInMinutes });
@@ -144,7 +145,7 @@ chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
 chrome.runtime.onStartup.addListener(() => enqueue(initialize));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) {
+  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil || changes.minTabs) {
     enqueue(() => syncAll(Boolean(changes.freezeDelay)));
   }
 });
@@ -153,14 +154,14 @@ chrome.tabs.onActivated.addListener(({ tabId }) => enqueue(async () => {
   await chrome.alarms.clear(alarmName(tabId));
   await syncAll();
 }));
-chrome.tabs.onCreated.addListener(tab => enqueue(() => syncTab(tab.id)));
+chrome.tabs.onCreated.addListener(() => enqueue(syncAll));
 chrome.tabs.onUpdated.addListener((id, changes) => {
   if (["pinned", "audible", "discarded", "autoDiscardable", "url"].some(key => key in changes)
       || changes.status === "complete") {
     enqueue(() => syncTab(id));
   }
 });
-chrome.tabs.onRemoved.addListener(id => enqueue(() => chrome.alarms.clear(alarmName(id))));
+chrome.tabs.onRemoved.addListener(() => enqueue(syncAll));
 chrome.tabs.onReplaced.addListener((added, removed) => enqueue(async () => {
   await chrome.alarms.clear(alarmName(removed));
   await syncTab(added);
@@ -182,8 +183,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
     const current = await chrome.alarms.get(alarm.name);
     if (current && current.scheduledTime !== alarm.scheduledTime) return;
     const id = Number(match[1]);
-    const { whitelist, automatic } = await settings();
-    if (!automatic) return;
+    const { whitelist, automatic, minTabs } = await settings();
+    if (!automatic || (minTabs > 1 && (await chrome.tabs.query({})).length < minTabs)) return;
     const result = await discardIfEligible(id, whitelist);
     try {
       if (result === "frozen") await recordSavings(1);
