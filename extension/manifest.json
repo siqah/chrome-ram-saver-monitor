@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Chrome RAM Saver & Monitor",
+  "version": "1.0.0",
+  "description": "Monitor open tabs, their memory states, and enabled extensions in a live, local dashboard.",
+  "permissions": ["tabs", "management", "alarms", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Chrome RAM Saver & Monitor",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}
