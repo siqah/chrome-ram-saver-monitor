@@ -48,10 +48,17 @@ header, summary, li, .badge, #status, .legend button {
 header { min-height: 58px; gap: 8px; padding-top: 8px; }
 .brand { margin-right: auto; min-width: 0; }
 h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
-.brand p { margin: 1px 0 0; color: var(--muted); font-size: 11px; }
+.brand p { margin: 1px 0 0; color: var(--muted); font-size: 11px; white-space: nowrap; }
 #status { font-size: 11px; color: var(--muted); white-space: nowrap; }
 #status.live { color: var(--moss); }
 #status.error { color: #e7a08a; }
+#theme {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
 #optimization, #refresh {
   display: grid;
   place-items: center;
@@ -364,6 +371,51 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
 }
 #domains .name { font-size: 12px; }
 #domains:empty::before { content: "No sites are kept loaded yet."; color: var(--muted); }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --paper: #f6f3ee;
+  --panel: #fffdf9;
+  --ink: #2a261f;
+  --muted: #6f675c;
+  --line: #ddd4c6;
+  --clay: #c4652e;
+  --clay-ink: #fff8f2;
+  --moss: #3f7a45;
+  --sky: #2f6f9a;
+  --sand: #8a6420;
+  --sea: #1f6f68;
+}
+:root[data-theme="light"] #delay,
+:root[data-theme="light"] #pause,
+:root[data-theme="light"] #resume,
+:root[data-theme="light"] #tab-tools input,
+:root[data-theme="light"] #tab-tools select,
+:root[data-theme="light"] #domain,
+:root[data-theme="light"] #minutes,
+:root[data-theme="light"] #custom-delay button { background: #fff; }
+:root[data-theme="light"] .chart svg { stroke: #e4dcd0; }
+:root[data-theme="light"] #domains li { background: #efe8dc; }
+:root[data-theme="light"] button:enabled:hover,
+:root[data-theme="light"] summary:hover,
+:root[data-theme="light"] a:hover,
+:root[data-theme="light"] li.openable:hover { background: #0000000a; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --paper: #f6f3ee;
+    --panel: #fffdf9;
+    --ink: #2a261f;
+    --muted: #6f675c;
+    --line: #ddd4c6;
+    --clay: #c4652e;
+    --clay-ink: #fff8f2;
+    --moss: #3f7a45;
+    --sky: #2f6f9a;
+    --sand: #8a6420;
+    --sea: #1f6f68;
+  }
+}
+
 @media (max-width: 320px) {
   body { width: 100%; }
   .summary { grid-template-columns: 64px 1fr; }

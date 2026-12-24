@@ -95,6 +95,36 @@ meter::-webkit-meter-optimum-value { background: var(--violet); border-radius: 1
 #site-delays { list-style: none; margin: 12px 0 0; padding: 0; }
 #site-delays li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 #rules output:not(:empty) { color: var(--muted); }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f6f3ee;
+  --surface: #fffdf9;
+  --inset: #fff;
+  --line: #ddd4c6;
+  --text: #2a261f;
+  --muted: #6f675c;
+  --violet: #c4652e;
+  --accent-ink: #fff8f2;
+  --track: #cfc6b8;
+  --thumb: #fff;
+  --warning: #a14b32;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --background: #f6f3ee;
+    --surface: #fffdf9;
+    --inset: #fff;
+    --line: #ddd4c6;
+    --text: #2a261f;
+    --muted: #6f675c;
+    --violet: #c4652e;
+    --accent-ink: #fff8f2;
+    --track: #cfc6b8;
+    --thumb: #fff;
+    --warning: #a14b32;
+  }
+}
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .backup-actions button, .backup-actions .file {
   height: 32px;

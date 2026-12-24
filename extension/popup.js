@@ -555,6 +555,16 @@ for (const [state, label] of Object.entries(states)) {
   });
 }
 
+$("#theme").addEventListener("click", async () => {
+  const light = document.documentElement.dataset.theme === "light" ||
+    (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: light)").matches);
+  try {
+    await chrome.storage.local.set({ theme: light ? "dark" : "light" });
+  } catch {
+    feedback.textContent = "Couldn’t change the theme.";
+  }
+});
+
 const refreshButton = $("#refresh");
 refreshButton.addEventListener("click", () => {
   refreshButton.classList.add("spinning");

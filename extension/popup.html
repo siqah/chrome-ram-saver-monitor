@@ -6,6 +6,7 @@
   <title>Chrome RAM Saver &amp; Monitor</title>
   <link rel="stylesheet" href="popup.css">
   <script src="domains.js" defer></script>
+  <script src="theme.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body>
@@ -35,7 +36,7 @@
       <img src="icon48.png" alt="" width="28" height="28">
       <div class="brand">
         <h1>RAM Saver</h1>
-        <p>Unused tabs stay in the tab strip.</p>
+        <p>Tabs stay where they are.</p>
       </div>
       <span id="status" role="status">Loading</span>
       <a id="optimization" href="optimization.html" target="_blank" rel="noopener"
@@ -45,6 +46,7 @@
           <circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
         </svg>
       </a>
+      <button id="theme" aria-label="Switch light or dark theme" title="Switch light or dark theme">Aa</button>
       <button id="refresh" aria-label="Refresh" title="Refresh">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>
