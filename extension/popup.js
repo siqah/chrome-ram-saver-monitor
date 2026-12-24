@@ -141,7 +141,15 @@ function renderTabs() {
 }
 
 function visibleTabs(query) {
+  const duplicates = tabSort.value === "duplicates";
+  const copies = new Map();
+  if (duplicates) {
+    for (const { url } of tabs) {
+      if (siteHostname(url)) copies.set(url, (copies.get(url) || 0) + 1);
+    }
+  }
   const visible = tabs.filter(tab => {
+    if (duplicates && !(copies.get(tab.url) > 1)) return false;
     if (filter && stateOf(tab) !== filter) return false;
     return !query || (tab.title || "Untitled tab").toLowerCase().includes(query)
       || siteHostname(tab.url).includes(query);
@@ -156,7 +164,9 @@ function visibleTabs(query) {
   });
 
   // Sort only the filtered copy so switching back restores Chrome's order.
-  if (tabSort.value === "inactivity") {
+  if (duplicates) {
+    visible.sort((a, b) => a.tab.url.localeCompare(b.tab.url));
+  } else if (tabSort.value === "inactivity") {
     visible.sort(({ tab: a }, { tab: b }) => Number(a.active) - Number(b.active)
       || (a.lastAccessed ?? Number.MAX_SAFE_INTEGER) - (b.lastAccessed ?? Number.MAX_SAFE_INTEGER));
   } else if (tabSort.value === "status") {
@@ -188,9 +198,10 @@ function renderTabList() {
     }
     return row;
   });
-  const empty = query ? "No matching tabs. Try another title or domain."
+  const duplicates = tabSort.value === "duplicates";
+  const empty = duplicates ? "No matching duplicate URLs." : query ? "No matching tabs. Try another title or domain."
     : filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
-  const count = filter || query ? `${rows.length} / ${tabs.length}` : tabs.length;
+  const count = filter || query || duplicates ? `${rows.length} / ${tabs.length}` : tabs.length;
   showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
   updateCountdowns();
 }
