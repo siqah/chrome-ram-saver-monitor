@@ -2,15 +2,23 @@
 
 const $ = (selector) => document.querySelector(selector);
 const states = { focused: "Focused", using: "Using RAM", freed: "RAM Freed" };
+const badges = { ...states, timer: "Timer Active", protected: "Protected" };
 const statusLabel = $("#status");
 const delay = $("#delay");
 const freeze = $("#freeze");
 const feedback = $("#feedback");
+const reset = $("#reset");
+const protect = $("#protect");
+const dialog = $("#whitelist");
+const domainInput = $("#domain");
+const domainFeedback = $("#domain-feedback");
+let whitelist = DEFAULT_WHITELIST;
+let activeUrl = "";
 let tabs = [];
 let timers = new Set();
 let filter = null;
 let frame = 0;
-const revisions = { tabs: 0, extensions: 0 };
+const revisions = { tabs: 0, extensions: 0, preferences: 0 };
 const failures = new Set();
 
 function stateOf(tab) {
@@ -42,7 +50,7 @@ function createRow(name, iconUrl, state) {
   if (state) {
     badge.classList.add(state);
     badge.querySelector("use").setAttribute("href", `#${state}`);
-    badge.append(state === "timer" ? "Timer Active" : states[state]);
+    badge.append(badges[state]);
   } else {
     badge.classList.add("enabled");
     badge.textContent = "Enabled";
@@ -64,6 +72,10 @@ function showList(id, rows, emptyMessage, count = rows.length) {
 
 function renderTabs() {
   const failed = failures.has("tabs");
+  const protectedSite = isWhitelisted(activeUrl, whitelist);
+  protect.disabled = protectedSite;
+  protect.querySelector("span").textContent = protectedSite ? "Site Protected" : "Whitelist Current Site";
+  protect.title = siteHostname(activeUrl) || "Select a website to protect";
   const counts = { focused: 0, using: 0, freed: 0 };
   for (const tab of tabs) counts[stateOf(tab)]++;
   $("#total").textContent = failed ? "–" : tabs.length;
@@ -87,7 +99,11 @@ function renderTabs() {
     // Timed tabs still use RAM until Chrome confirms the discard.
     const state = stateOf(tab);
     const timed = state === "using" && timers.has(`tab_freeze_${tab.id}`);
-    return createRow(tab.title || "Untitled tab", tab.favIconUrl, timed ? "timer" : state);
+    const protectedTab = isWhitelisted(tab.url, whitelist);
+    const badge = protectedTab ? "protected" : timed ? "timer" : state;
+    const row = createRow(tab.title || "Untitled tab", tab.favIconUrl, badge);
+    if (protectedTab) row.querySelector(".badge").title = `Protected · ${states[state]}`;
+    return row;
   });
   const empty = filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
   const count = filter ? `${rows.length} / ${tabs.length}` : tabs.length;
@@ -110,12 +126,13 @@ async function refresh(id) {
   const revision = ++revisions[id];
   const isTabs = id === "tabs";
   try {
-    const [items, alarms] = await Promise.all(isTabs
-      ? [chrome.tabs.query({}), chrome.alarms.getAll()]
+    const [items, alarms, active] = await Promise.all(isTabs
+      ? [chrome.tabs.query({}), chrome.alarms.getAll(), chrome.tabs.query({ active: true, currentWindow: true })]
       : [chrome.management.getAll()]);
     if (revision !== revisions[id]) return;
     failures.delete(id);
     if (isTabs) {
+      activeUrl = active[0]?.url || "";
       timers = new Set(alarms.map(alarm => alarm.name));
       tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
       renderTabs();
@@ -126,6 +143,7 @@ async function refresh(id) {
     if (revision !== revisions[id]) return;
     failures.add(id);
     if (isTabs) {
+      activeUrl = "";
       tabs = [];
       renderTabs();
     } else {
@@ -136,16 +154,111 @@ async function refresh(id) {
   statusLabel.textContent = failures.size ? "Unavailable" : "Live";
 }
 
-async function loadDelay() {
+function renderDomains() {
+  $("#domain-count").textContent = whitelist.length;
+  const tags = whitelist.map(domain => {
+    const tag = $("#tag").content.firstElementChild.cloneNode(true);
+    const name = tag.querySelector(".name");
+    name.textContent = name.title = domain;
+    const remove = tag.querySelector("button");
+    remove.title = `Remove ${domain}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener("click", async () => {
+      domainFeedback.textContent = "";
+      try {
+        await request("removeDomain", domain);
+        domainInput.focus();
+      } catch {
+        domainFeedback.textContent = "Couldn’t remove that domain. Try again.";
+      }
+    });
+    return tag;
+  });
+  $("#domains").replaceChildren(...tags);
+}
+
+function renderSavings(total) {
+  $("#saved").textContent = total >= 1024 ? `${(total / 1024).toFixed(2)} GB` : `${total} MB`;
+  reset.disabled = total === 0;
+}
+
+async function loadPreferences() {
+  const revision = ++revisions.preferences;
   try {
-    const { freezeDelay } = await chrome.storage.local.get("freezeDelay");
+    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB"]);
+    if (revision !== revisions.preferences) return;
+    const { freezeDelay, totalSavedMB = 0 } = prefs;
     delay.value = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
     delay.disabled = false;
+    whitelist = prefs.whitelist ?? DEFAULT_WHITELIST;
+    renderDomains();
+    renderSavings(totalSavedMB);
+    if (tabs.length) renderTabs();
   } catch {
+    if (revision !== revisions.preferences) return;
     delay.disabled = true;
-    feedback.textContent = "Couldn’t load the delay. Try refreshing.";
+    feedback.textContent = "Couldn’t load settings. Try refreshing.";
   }
 }
+
+async function request(type, domain) {
+  const result = await chrome.runtime.sendMessage({ type, domain });
+  if (!result || result.error) throw new Error("Worker request failed");
+  return result;
+}
+
+$("#manage").addEventListener("click", () => {
+  domainFeedback.textContent = "";
+  domainInput.value = "";
+  dialog.showModal();
+});
+$("#close").addEventListener("click", () => dialog.close());
+$("#domain-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  domainFeedback.textContent = "";
+  const domain = domainFromInput(domainInput.value);
+  if (!domain) {
+    domainFeedback.textContent = "Enter a valid domain or website URL.";
+  } else if (whitelist.includes(domain)) {
+    domainFeedback.textContent = "That domain is already on the whitelist.";
+  } else {
+    try {
+      await request("addDomain", domain);
+      domainInput.value = "";
+      $("#domains").scrollTop = $("#domains").scrollHeight;
+    } catch {
+      domainFeedback.textContent = "Couldn’t save that domain. Try again.";
+    }
+  }
+  domainInput.focus();
+});
+
+protect.addEventListener("click", async () => {
+  feedback.textContent = "";
+  try {
+    const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const domain = domainFromInput(siteHostname(current?.url));
+    if (!domain) {
+      feedback.textContent = "Open an HTTP or HTTPS site to protect it.";
+      return;
+    }
+    await request("addDomain", domain);
+    feedback.textContent = "Site and subdomains protected.";
+  } catch {
+    feedback.textContent = "Couldn’t protect this site. Try again.";
+  }
+});
+
+reset.addEventListener("click", async () => {
+  reset.disabled = true;
+  feedback.textContent = "";
+  try {
+    await request("resetSavings");
+  } catch {
+    reset.disabled = false;
+    feedback.textContent = "Couldn’t reset saved RAM. Try again.";
+  }
+});
 
 delay.addEventListener("change", async () => {
   delay.disabled = true;
@@ -155,7 +268,7 @@ delay.addEventListener("change", async () => {
     delay.disabled = false;
   } catch {
     feedback.textContent = "Couldn’t save the delay. Try again.";
-    await loadDelay();
+    await loadPreferences();
   }
 });
 
@@ -163,9 +276,7 @@ freeze.addEventListener("click", async () => {
   freeze.disabled = true;
   feedback.textContent = "Checking background tabs…";
   try {
-    const result = await chrome.runtime.sendMessage({ type: "freezeNow" });
-    if (!result || result.error) throw new Error("Freeze request failed");
-    const { frozen, failed } = result;
+    const { frozen, failed } = await request("freezeNow");
     if (failed) feedback.textContent = `${frozen} frozen. Chrome couldn’t discard ${failed}.`;
     else if (frozen) feedback.textContent = `${frozen} ${frozen === 1 ? "tab" : "tabs"} frozen.`;
     else feedback.textContent = "No eligible background tabs.";
@@ -179,7 +290,7 @@ freeze.addEventListener("click", async () => {
 
 function refreshAll() {
   feedback.textContent = "";
-  loadDelay();
+  loadPreferences();
   refresh("tabs");
   refresh("extensions");
 }
@@ -220,7 +331,9 @@ chrome.runtime.onMessage.addListener(message => {
   if (message?.type === "timersChanged") scheduleTabs();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.freezeDelay) loadDelay();
+  if (area !== "local") return;
+  if (changes.freezeDelay || changes.whitelist) loadPreferences();
+  else if (changes.totalSavedMB) renderSavings(changes.totalSavedMB.newValue ?? 0);
 });
 for (const event of ["onInstalled", "onUninstalled", "onEnabled", "onDisabled"]) {
   chrome.management[event].addListener(() => refresh("extensions"));

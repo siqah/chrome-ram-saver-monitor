@@ -6,6 +6,7 @@ const files = new Map([
   ["/", ["../extension/popup.html", "text/html"]],
   ["/popup.css", ["../extension/popup.css", "text/css"]],
   ["/popup.js", ["../extension/popup.js", "text/javascript"]],
+  ["/domains.js", ["../extension/domains.js", "text/javascript"]],
   ["/icon48.png", ["../extension/icon48.png", "image/png"]],
   ["/preview.css", ["preview.css", "text/css"]],
   ["/fixtures.js", ["fixtures.js", "text/javascript"]],

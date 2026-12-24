@@ -5,19 +5,19 @@
   );
   const tabs = [
     {
-      title: "My Drive - Google Drive", active: true,
+      title: "My Drive - Google Drive", active: true, url: "https://drive.google.com/drive",
       favIconUrl: svg(`<path fill="#14ae60" d="M0 16 8 2h8L4 23Z"/>
         <path fill="#ffca28" d="M8 2h8l8 14-4 7Z"/><path fill="#448aff" d="M0 16h24l-4 7H4Z"/>
         <path fill="#067e48" d="m8 2 4 7 4-7Z"/><path fill="#1967d2" d="M0 16h8l-4 7Z"/>
         <path fill="#ea4335" d="M16 16h8l-4 7Z"/>`),
     },
     {
-      title: "GitHub - microsoft/vscode: Visual Studio Code",
+      title: "GitHub - microsoft/vscode: Visual Studio Code", url: "https://github.com/microsoft/vscode",
       favIconUrl: svg(`<circle cx="12" cy="12" r="12" fill="white"/>
         <path fill="#15161e" d="M9 24v-3q-4 1-5-2l-2-2q2 0 3 1 1 2 4 1l1-2q-6-1-6-6 0-2 2-4L6 4l4 1h4l4-1v3q2 2 2 4 0 5-6 6l1 2v5Z"/>`),
     },
     {
-      title: "Design System – Figma", pinned: true,
+      title: "Design System – Figma", url: "https://www.figma.com/design",
       favIconUrl: svg(`<path fill="#f24e1e" d="M12 0H8a4 4 0 1 0 0 8h4Z"/>
         <path fill="#ff7262" d="M12 0h4a4 4 0 1 1 0 8h-4Z"/>
         <path fill="#a259ff" d="M12 8H8a4 4 0 1 0 0 8h4Z"/>
@@ -25,12 +25,12 @@
         <path fill="#0acf83" d="M12 16H8a4 4 0 1 0 4 4Z"/>`),
     },
     {
-      title: "Lofi Hip Hop Radio - YouTube", discarded: true,
+      title: "Lofi Hip Hop Radio - YouTube", discarded: true, url: "https://www.youtube.com",
       favIconUrl: svg(`<rect y="3.5" width="24" height="17" rx="5" fill="#ff1234"/>
         <path fill="white" d="M10 8v8l7-4Z"/>`),
     },
     {
-      title: "Inbox (12) - Gmail", discarded: true,
+      title: "Inbox (12) - Gmail", discarded: true, url: "https://mail.google.com",
       favIconUrl: svg(`<path fill="#4285f4" d="M0 7v14h5V10Z"/><path fill="#34a853" d="M24 7v14h-5V10Z"/>
         <path fill="#ea4335" d="M0 7q0-6 5-3l7 5 7-5q5-3 5 3v2l-12 9L0 9Z"/>
         <path fill="#fbbc04" d="M19 4q5-3 5 3v2l-5 4Z"/><path fill="#c5221f" d="M5 4Q0 1 0 7v2l5 4Z"/>`),
@@ -50,33 +50,59 @@
   });
   // Simulate a one-shot alarm in the sample page only. The actual MV3
   // worker always uses chrome.alarms, including when its popup is closed.
-  const eligible = tab => !tab.active && !tab.discarded && !tab.pinned;
-  const delay = () => Number(localStorage.getItem("previewDelay")) || 2;
+  const preferences = JSON.parse(localStorage.getItem("previewSettings")) ?? {
+    freezeDelay: 2, totalSavedMB: 1200, whitelist: ["localhost", "127.0.0.1", "figma.com"],
+  };
+  const subscribers = new Set();
+  function save(values) {
+    const changes = {};
+    for (const [key, newValue] of Object.entries(values)) {
+      changes[key] = { oldValue: preferences[key], newValue };
+    }
+    Object.assign(preferences, values);
+    localStorage.setItem("previewSettings", JSON.stringify(preferences));
+    for (const listener of subscribers) listener(changes, "local");
+    if (changes.freezeDelay || changes.whitelist) schedule();
+  }
+  const eligible = tab => !tab.active && !tab.discarded && !isWhitelisted(tab.url, preferences.whitelist);
   let timer;
   function freezeSamples() {
     const candidates = tabs.filter(eligible);
     for (const tab of candidates) tab.discarded = true;
+    save({ totalSavedMB: preferences.totalSavedMB + 150 * candidates.length });
     listeners.dispatchEvent(new Event("onActivated"));
     return { frozen: candidates.length, failed: 0 };
   }
   function schedule() {
     window.clearTimeout(timer);
-    timer = window.setTimeout(freezeSamples, delay() * 60000);
+    timer = window.setTimeout(freezeSamples, preferences.freezeDelay * 60000);
   }
   schedule();
   const preview = {
-    runtime: api({ id: "monitor", sendMessage: async () => freezeSamples() }),
-    storage: api({ local: {
-      get: async () => ({ freezeDelay: delay() }),
-      set: async ({ freezeDelay }) => {
-        localStorage.setItem("previewDelay", freezeDelay);
-        schedule();
+    runtime: api({
+      id: "monitor",
+      sendMessage: async ({ type, domain }) => {
+        if (type === "freezeNow") return freezeSamples();
+        if (type === "resetSavings") save({ totalSavedMB: 0 });
+        else {
+          const next = new Set(preferences.whitelist);
+          if (type === "addDomain") next.add(domain);
+          else if (type === "removeDomain") next.delete(domain);
+          save({ whitelist: [...next] });
+          listeners.dispatchEvent(new Event("onActivated"));
+        }
+        return { ok: true };
       },
-    } }),
+    }),
+    storage: {
+      local: { get: async () => structuredClone(preferences), set: async values => save(values) },
+      onChanged: { addListener: fn => subscribers.add(fn) },
+    },
     alarms: {
       getAll: async () => tabs.flatMap((tab, id) => eligible(tab) ? [{ name: `tab_freeze_${id}` }] : []),
     },
-    tabs: api({ query: async () => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab })) }),
+    tabs: api({ query: async query => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab }))
+      .filter(tab => !query.active || tab.active) }),
     management: api({ getAll: async () => structuredClone(extensions) }),
   };
   // A normal web page cannot query Chrome's private extension APIs.
