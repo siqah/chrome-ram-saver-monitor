@@ -259,6 +259,8 @@ ul {
   max-height: calc((var(--rows) - var(--feedback-rows)) * 30px);
 }
 li { gap: 8px; height: 30px; color: var(--muted); }
+li.openable { cursor: pointer; }
+li.openable:hover { background: #ffffff0a; }
 .name {
   flex: 1;
   white-space: nowrap;

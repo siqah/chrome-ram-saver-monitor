@@ -141,8 +141,17 @@
       getAll: async () => tabs.flatMap((tab, id) =>
         scheduledTime && eligible(tab) ? [{ name: `tab_freeze_${id}`, scheduledTime }] : []),
     },
-    tabs: api({ query: async query => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab }))
-      .filter(tab => !query.active || tab.active) }),
+    tabs: api({
+      query: async query => tabs.map((tab, id) => ({ id, windowId: 1, active: false, discarded: false, ...tab }))
+        .filter(tab => !query.active || tab.active),
+      update: async (id, changes) => {
+        if (changes.active) tabs.forEach((tab, index) => { tab.active = index === id; });
+        Object.assign(tabs[id], changes);
+        listeners.dispatchEvent(new Event("onActivated"));
+        return tabs[id];
+      },
+    }),
+    windows: { update: async () => ({}) },
     management: api({ getAll: async () => structuredClone(extensions) }),
   };
   // A normal web page cannot query Chrome's private extension APIs.

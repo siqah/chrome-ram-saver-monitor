@@ -219,6 +219,25 @@ function renderTabList() {
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
       tabAction(row, tab, "Sleep tab", "freezeTab", $("#optimization svg"));
     }
+    row.classList.add("openable");
+    row.tabIndex = 0;
+    row.title = "Open this tab";
+    const openTab = async () => {
+      try {
+        await chrome.tabs.update(tab.id, { active: true });
+        if (Number.isInteger(tab.windowId)) await chrome.windows.update(tab.windowId, { focused: true });
+      } catch {
+        feedback.textContent = "Couldn’t open that tab.";
+      }
+    };
+    row.addEventListener("click", event => {
+      if (!event.target.closest("button")) openTab();
+    });
+    row.addEventListener("keydown", event => {
+      if (event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      openTab();
+    });
     return row;
   });
   const duplicates = tabSort.value === "duplicates";
