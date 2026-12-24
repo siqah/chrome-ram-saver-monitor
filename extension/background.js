@@ -17,13 +17,25 @@ function eligible(tab, whitelist) {
 }
 
 async function settings() {
-  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true, pauseUntil = 0, minTabs = 1 } =
-    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil", "minTabs"]);
+  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true, pauseUntil = 0, minTabs = 1, domainDelays = {} } =
+    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil", "minTabs", "domainDelays"]);
   if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
     throw new Error("Cannot verify the domain whitelist");
   }
   const delayInMinutes = Number.isInteger(freezeDelay) && freezeDelay >= 1 && freezeDelay <= 120 ? freezeDelay : 2;
-  return { delayInMinutes, whitelist, pauseUntil, minTabs, automatic: autoFreeze === true && pauseUntil <= Date.now() };
+  return { delayInMinutes, domainDelays, whitelist, pauseUntil, minTabs, automatic: autoFreeze === true && pauseUntil <= Date.now() };
+}
+
+function delayFor(tab, { domainDelays, delayInMinutes }) {
+  let host = siteHostname(tab.url);
+  while (host) {
+    const value = domainDelays[host];
+    if (Number.isInteger(value) && value >= 1 && value <= 120) return value;
+    const dot = host.indexOf(".");
+    if (dot < 0) break;
+    host = host.slice(dot + 1);
+  }
+  return delayInMinutes;
 }
 
 async function initialize() {
@@ -58,11 +70,13 @@ async function getTab(id) {
 }
 
 async function syncAll(restart = false) {
-  const [tabs, alarms, { delayInMinutes, whitelist, automatic, pauseUntil, minTabs }] = await Promise.all([
+  const [tabs, alarms, prefs] = await Promise.all([
     chrome.tabs.query({}), chrome.alarms.getAll(), settings(),
   ]);
+  const { whitelist, automatic, pauseUntil, minTabs } = prefs;
   const enabled = automatic && tabs.length >= minTabs;
-  const wanted = new Set(tabs.filter(tab => enabled && eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
+  const wanted = new Map(tabs.filter(tab => enabled && eligible(tab, whitelist))
+    .map(tab => [alarmName(tab.id), delayFor(tab, prefs)]));
   const obsolete = [];
   for (const { name } of alarms) {
     if (!name.startsWith(PREFIX)) continue;
@@ -78,7 +92,7 @@ async function syncAll(restart = false) {
   // Don't start another queued operation while some timer writes are still
   // in flight, even if Chrome rejects one (for example at its alarm limit).
   const created = await Promise.allSettled(
-    [...wanted].map(name => chrome.alarms.create(name, { delayInMinutes }))
+    [...wanted].map(([name, delayInMinutes]) => chrome.alarms.create(name, { delayInMinutes }))
   );
   notifyPopup();
   if (created.some(result => result.status === "rejected")) {
@@ -86,13 +100,14 @@ async function syncAll(restart = false) {
   }
 }
 
-async function syncTab(id) {
+async function syncTab(id, restart = false) {
   const name = alarmName(id);
-  const [tab, { delayInMinutes, whitelist, automatic, minTabs }] = await Promise.all([getTab(id), settings()]);
+  const [tab, prefs] = await Promise.all([getTab(id), settings()]);
+  const { whitelist, automatic, minTabs } = prefs;
   if (!automatic || !eligible(tab, whitelist) || (minTabs > 1 && (await chrome.tabs.query({})).length < minTabs)) {
     if (await chrome.alarms.clear(name)) notifyPopup();
-  } else if (!await chrome.alarms.get(name)) {
-    await chrome.alarms.create(name, { delayInMinutes });
+  } else if (restart || !await chrome.alarms.get(name)) {
+    await chrome.alarms.create(name, { delayInMinutes: delayFor(tab, prefs) });
     notifyPopup();
   }
 }
@@ -145,8 +160,9 @@ chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
 chrome.runtime.onStartup.addListener(() => enqueue(initialize));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil || changes.minTabs) {
-    enqueue(() => syncAll(Boolean(changes.freezeDelay)));
+  const restart = Boolean(changes.freezeDelay || changes.domainDelays);
+  if (restart || changes.whitelist || changes.autoFreeze || changes.pauseUntil || changes.minTabs) {
+    enqueue(() => syncAll(restart));
   }
 });
 
@@ -158,7 +174,7 @@ chrome.tabs.onCreated.addListener(() => enqueue(syncAll));
 chrome.tabs.onUpdated.addListener((id, changes) => {
   if (["pinned", "audible", "discarded", "autoDiscardable", "url"].some(key => key in changes)
       || changes.status === "complete") {
-    enqueue(() => syncTab(id));
+    enqueue(() => syncTab(id, "url" in changes));
   }
 });
 chrome.tabs.onRemoved.addListener(() => enqueue(syncAll));

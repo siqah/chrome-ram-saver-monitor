@@ -240,6 +240,17 @@ test("domain input strips paths, ports and trailing dots and rejects invalid hos
   assert.equal(context.isWhitelisted("bad url", ["github.com"]), false);
 });
 
+test("the most specific site delay wins and navigating changes the deadline", async () => {
+  const b = browser({ id: 1, url: "https://docs.app.example.org" });
+  b.settings.domainDelays = { "example.org": 75, "app.example.org": 120 };
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.alarms.get("tab_freeze_1").scheduledTime, 7200001);
+  const url = "https://docs.example.org";
+  b.tabs.get(1).url = url;
+  await b.chrome.tabs.onUpdated.emit(1, { url });
+  assert.equal(b.alarms.get("tab_freeze_1").scheduledTime, 4500002);
+});
+
 test("defaults protect local sites; removing both survives updates and worker restarts", async () => {
   const b = browser({ id: 1, url: "http://localhost:3000/" }, { id: 2, url: "http://127.0.0.1:9000/" });
   await b.chrome.runtime.onInstalled.emit();
