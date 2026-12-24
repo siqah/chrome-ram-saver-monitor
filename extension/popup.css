@@ -279,6 +279,10 @@ dialog {
   box-shadow: 0 14px 50px #0008;
 }
 dialog::backdrop { background: #080812b8; }
+#custom-delay form { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; }
+#custom-delay label { grid-column: 1/-1; }
+#minutes, #custom-delay button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #53546a; }
+#custom-delay button[value=save] { background: var(--violet); color: #191229; }
 .dialog-heading, #domain-form, #domains { display: flex; align-items: center; gap: 8px; }
 .dialog-heading > svg { color: var(--violet); }
 h2 { margin: 0; font-size: 16px; letter-spacing: -.35px; }

@@ -22,7 +22,7 @@ async function settings() {
   if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
     throw new Error("Cannot verify the domain whitelist");
   }
-  const delayInMinutes = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
+  const delayInMinutes = Number.isInteger(freezeDelay) && freezeDelay >= 1 && freezeDelay <= 120 ? freezeDelay : 2;
   return { delayInMinutes, whitelist, pauseUntil, automatic: autoFreeze === true && pauseUntil <= Date.now() };
 }
 

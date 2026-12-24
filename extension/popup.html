@@ -78,6 +78,7 @@
           <option value="2" selected>2 mins</option>
           <option value="5">5 mins</option>
           <option value="10">10 mins</option>
+          <option value="custom">Custom…</option>
         </select>
       </div>
       <button id="freeze" title="Discard eligible tabs. They reload when reopened.">
@@ -120,6 +121,14 @@
       <ul aria-label="Enabled extensions" tabindex="0"><li>Reading extensions…</li></ul>
     </details>
   </main>
+  <dialog id="custom-delay" aria-label="Custom delay">
+    <form method="dialog">
+      <label for="minutes">Freeze after 1–120 minutes</label>
+      <input id="minutes" type="number" required min="1" max="120" autofocus>
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button value="save">Save</button>
+    </form>
+  </dialog>
   <dialog id="whitelist" aria-labelledby="whitelist-title">
     <div class="dialog-heading">
       <svg aria-hidden="true"><use href="#protected"/></svg>

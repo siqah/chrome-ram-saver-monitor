@@ -201,7 +201,15 @@ async function loadPreferences() {
     if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
       throw new Error("Cannot read the domain whitelist");
     }
-    delay.value = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
+    const minutes = Number.isInteger(freezeDelay) && freezeDelay >= 1 && freezeDelay <= 120 ? freezeDelay : 2;
+    delay.querySelector("[data-custom]")?.remove();
+    if (![1, 2, 5, 10].includes(minutes)) {
+      const option = new Option(`${minutes} mins`, String(minutes));
+      option.dataset.custom = "";
+      delay.add(option, delay.lastElementChild);
+    }
+    delay.value = minutes;
+    $("#minutes").value = minutes;
     delay.disabled = false;
     automatic.checked = prefs.autoFreeze !== false;
     automatic.disabled = false;
@@ -298,16 +306,24 @@ automatic.addEventListener("change", () => setAutomation());
 $("#pause").addEventListener("change", () => setAutomation(Number($("#pause").value)));
 $("#resume").addEventListener("click", () => setAutomation());
 
-delay.addEventListener("change", async () => {
+async function saveDelay(minutes) {
   delay.disabled = true;
   feedback.textContent = "";
   try {
-    await chrome.storage.local.set({ freezeDelay: Number(delay.value) });
-    delay.disabled = false;
+    await chrome.storage.local.set({ freezeDelay: minutes });
   } catch {
     feedback.textContent = "Couldn’t save the delay. Try again.";
-    await loadPreferences();
   }
+  await loadPreferences();
+}
+delay.addEventListener("change", () => {
+  if (delay.value !== "custom") return saveDelay(Number(delay.value));
+  $("#custom-delay").returnValue = "";
+  $("#custom-delay").showModal();
+});
+$("#custom-delay").addEventListener("close", () => {
+  if ($("#custom-delay").returnValue === "save") saveDelay($("#minutes").valueAsNumber);
+  else loadPreferences();
 });
 
 freeze.addEventListener("click", async () => {
