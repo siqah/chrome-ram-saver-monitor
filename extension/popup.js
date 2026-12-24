@@ -102,7 +102,11 @@ function renderTabs() {
     const protectedTab = isWhitelisted(tab.url, whitelist);
     const badge = protectedTab ? "protected" : timed ? "timer" : state;
     const row = createRow(tab.title || "Untitled tab", tab.favIconUrl, badge);
-    if (protectedTab) row.querySelector(".badge").title = `Protected · ${states[state]}`;
+    if (protectedTab) {
+      const label = row.querySelector(".badge");
+      label.title = `Protected · ${states[state]}`;
+      if (state === "freed") label.append(" · RAM Freed");
+    }
     return row;
   });
   const empty = filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
@@ -174,7 +178,11 @@ function renderDomains() {
     });
     return tag;
   });
-  $("#domains").replaceChildren(...tags);
+  const list = $("#domains");
+  const added = tags.length > list.childElementCount;
+  list.replaceChildren(...tags);
+  // The worker response can arrive before storage delivers the new list.
+  if (dialog.open && added) list.scrollTop = list.scrollHeight;
 }
 
 function renderSavings(total) {
@@ -213,6 +221,7 @@ $("#manage").addEventListener("click", () => {
   dialog.showModal();
 });
 $("#close").addEventListener("click", () => dialog.close());
+domainInput.addEventListener("input", () => { domainFeedback.textContent = ""; });
 $("#domain-form").addEventListener("submit", async event => {
   event.preventDefault();
   domainFeedback.textContent = "";
@@ -225,7 +234,6 @@ $("#domain-form").addEventListener("submit", async event => {
     try {
       await request("addDomain", domain);
       domainInput.value = "";
-      $("#domains").scrollTop = $("#domains").scrollHeight;
     } catch {
       domainFeedback.textContent = "Couldn’t save that domain. Try again.";
     }
