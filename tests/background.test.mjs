@@ -244,6 +244,9 @@ test("manual rechecks avoid newly pinned tabs; one refusal does not stop the bat
   assert.deepEqual([result.failed, result.frozen], [1, 1]);
   assert.deepEqual(b.discards, [3]);
   assert.equal(b.settings.totalSavedMB, 150);
+  const today = new Date();
+  const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  assert.equal(b.settings.savingsByDay[key], 150);
 });
 
 test("domain input strips paths, ports and trailing dots and rejects invalid hosts", () => {
@@ -332,6 +335,7 @@ test("overlapping alarm and bulk requests count only successes; reset is seriali
   b.tabs.get(2).discarded = false;
   await Promise.all([b.freeze(), b.send("resetSavings")]);
   assert.equal(b.settings.totalSavedMB, 0);
+  assert.deepEqual(b.settings.savingsByDay, {});
   assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
 });
 

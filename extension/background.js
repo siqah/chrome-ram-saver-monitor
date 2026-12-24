@@ -188,11 +188,22 @@ async function announce(count) {
   }
 }
 
+function dayKey(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 async function recordSavings(count) {
   if (!count) return;
-  const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
+  const { totalSavedMB, savingsByDay = {} } = await chrome.storage.local.get(["totalSavedMB", "savingsByDay"]);
   const previous = Number.isSafeInteger(totalSavedMB) && totalSavedMB >= 0 ? totalSavedMB : 0;
-  await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB });
+  const history = savingsByDay && typeof savingsByDay === "object" && !Array.isArray(savingsByDay) ? { ...savingsByDay } : {};
+  const today = dayKey();
+  const earlier = Number.isSafeInteger(history[today]) && history[today] >= 0 ? history[today] : 0;
+  history[today] = earlier + count * SAVED_MB_PER_TAB;
+  const kept = Object.fromEntries(Object.entries(history).sort(([a], [b]) => a.localeCompare(b)).slice(-14));
+  await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB, savingsByDay: kept });
   await updateBadge();
 }
 
@@ -402,7 +413,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     case "removeDomain": task = () => editWhitelist(message); break;
     case "resetSavings":
       task = async () => {
-        await chrome.storage.local.set({ totalSavedMB: 0 });
+        await chrome.storage.local.set({ totalSavedMB: 0, savingsByDay: {} });
         await updateBadge();
         return { ok: true };
       };

@@ -79,7 +79,11 @@
   function freezeSamples(only) {
     const candidates = tabs.filter((tab, index) => (only === undefined || only === index) && eligible(tab));
     for (const tab of candidates) tab.discarded = true;
-    save({ totalSavedMB: preferences.totalSavedMB + 150 * candidates.length });
+    const today = new Date();
+    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const history = { ...(preferences.savingsByDay || {}) };
+    history[key] = (history[key] || 0) + 150 * candidates.length;
+    save({ totalSavedMB: preferences.totalSavedMB + 150 * candidates.length, savingsByDay: history });
     listeners.dispatchEvent(new Event("onActivated"));
     return { frozen: candidates.length, failed: 0 };
   }
@@ -124,7 +128,7 @@
           schedule();
           return { closed };
         }
-        if (type === "resetSavings") save({ totalSavedMB: 0 });
+        if (type === "resetSavings") save({ totalSavedMB: 0, savingsByDay: {} });
         else {
           const next = new Set(preferences.whitelist);
           if (type === "addDomain") next.add(domain);

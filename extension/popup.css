@@ -84,6 +84,13 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
   background: var(--panel);
   font-variant-numeric: tabular-nums;
 }
+.today {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.today:empty { display: none; }
 .savings {
   grid-column: 1 / -1;
   display: flex;

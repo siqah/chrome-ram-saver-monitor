@@ -322,17 +322,25 @@ function renderDomains() {
   if (dialog.open && added) list.scrollTop = list.scrollHeight;
 }
 
-function renderSavings(total) {
+function formatSaved(total) {
   if (!Number.isSafeInteger(total) || total < 0) total = 0;
-  $("#saved").textContent = total >= 1024 ? `${(total / 1024).toFixed(2)} GB` : `${total} MB`;
-  reset.disabled = total === 0;
+  return total >= 1024 ? `${(total / 1024).toFixed(2)} GB` : `${total} MB`;
+}
+
+function renderSavings(total, history = {}) {
+  $("#saved").textContent = formatSaved(total);
+  reset.disabled = !Number.isSafeInteger(total) || total <= 0;
+  const now = new Date();
+  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const today = history && Number.isSafeInteger(history[key]) ? history[key] : 0;
+  $("#today-saved").textContent = today ? `Today ${formatSaved(today)}` : "";
 }
 
 async function loadPreferences() {
   const revision = ++revisions.preferences;
   const savingsRevision = revisions.savings;
   try {
-    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB", "autoFreeze", "pauseUntil"]);
+    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB", "savingsByDay", "autoFreeze", "pauseUntil"]);
     if (revision !== revisions.preferences) return;
     const { freezeDelay, totalSavedMB, whitelist: domains = DEFAULT_WHITELIST } = prefs;
     if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
@@ -359,7 +367,7 @@ async function loadPreferences() {
     whitelist = domains;
     renderDomains();
     // An alarm or reset can update the counter while this read is in flight.
-    if (savingsRevision === revisions.savings) renderSavings(totalSavedMB);
+    if (savingsRevision === revisions.savings) renderSavings(totalSavedMB, prefs.savingsByDay);
     if (tabs.length) renderTabs();
   } catch {
     if (revision !== revisions.preferences) return;
@@ -573,9 +581,11 @@ chrome.runtime.onMessage.addListener(message => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.totalSavedMB) {
+  if (changes.totalSavedMB || changes.savingsByDay) {
     revisions.savings++;
-    renderSavings(changes.totalSavedMB.newValue);
+    chrome.storage.local.get(["totalSavedMB", "savingsByDay"]).then(prefs => {
+      renderSavings(prefs.totalSavedMB, prefs.savingsByDay);
+    }).catch(() => {});
   }
   if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) loadPreferences();
 });
