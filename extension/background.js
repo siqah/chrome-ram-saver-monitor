@@ -146,6 +146,20 @@ async function discardIfEligible(id, whitelist) {
   }
 }
 
+async function announce(count) {
+  if (!count || !chrome.notifications?.create) return;
+  try {
+    await chrome.notifications.create(`slept-${Date.now()}`, {
+      type: "basic",
+      iconUrl: "icon128.png",
+      title: "RAM Saver",
+      message: count === 1 ? "1 tab is sleeping." : `${count} tabs are sleeping.`,
+    });
+  } catch {
+    // A blocked notification should not undo a successful discard.
+  }
+}
+
 async function recordSavings(count) {
   if (!count) return;
   const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
@@ -162,6 +176,7 @@ async function freezeNow(tabId = null) {
   // Neither bookkeeping failure should hide confirmed discards or prevent
   // the other operation (e.g. restoring timers after a storage write fails).
   const [savings, timers] = await Promise.allSettled([recordSavings(frozen), syncAll()]);
+  await announce(frozen);
   return {
     frozen, failed: results.filter(result => result === "failed").length,
     savingsError: savings.status === "rejected", timersError: timers.status === "rejected",
@@ -296,7 +311,10 @@ chrome.alarms.onAlarm.addListener(alarm => {
     if (!automatic || (minTabs > 1 && (await chrome.tabs.query({})).length < minTabs)) return;
     const result = await discardIfEligible(id, whitelist);
     try {
-      if (result === "frozen") await recordSavings(1);
+      if (result === "frozen") {
+        await recordSavings(1);
+        await announce(1);
+      }
       if (result === "failed") await syncTab(id);
     } finally {
       notifyPopup();

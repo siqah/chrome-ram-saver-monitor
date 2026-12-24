@@ -47,6 +47,7 @@ function browser(...initialTabs) {
       onInstalled: event(), onStartup: event(), onMessage: event(),
       sendMessage: async () => {},
     },
+    notifications: { sent: [], create: async (id, options) => chrome.notifications.sent.push({ id, ...options }) },
     commands: { onCommand: event() },
     contextMenus: {
       items: [],
@@ -431,6 +432,19 @@ test("the page menu can sleep, wake, and keep the current site loaded", async ()
   assert.equal(b.tabs.get(1).active, true);
   await b.chrome.contextMenus.onClicked.emit({ menuItemId: "keep-site" }, { id: 1, url: "https://docs.example.org/guide" });
   assert.ok(b.settings.whitelist.includes("docs.example.org"));
+});
+
+test("sleeping tabs posts a notification and a skipped freeze does not", async () => {
+  const b = browser({ id: 1 }, { id: 2, pinned: true });
+  await b.freeze();
+  assert.equal(b.chrome.notifications.sent.length, 1);
+  assert.match(b.chrome.notifications.sent[0].message, /1 tab is sleeping/);
+  await b.freeze();
+  assert.equal(b.chrome.notifications.sent.length, 1);
+  b.tabs.get(1).discarded = false;
+  await b.chrome.runtime.onStartup.emit();
+  await b.fire(1);
+  assert.equal(b.chrome.notifications.sent.length, 2);
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {
