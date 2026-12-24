@@ -1,22 +1,36 @@
 "use strict";
 
+importScripts("domains.js");
+
 const PREFIX = "tab_freeze_";
 const alarmName = id => `${PREFIX}${id}`;
+const SAVED_MB_PER_TAB = 150;
 
-function eligible(tab) {
+function eligible(tab, whitelist) {
   return tab && Number.isInteger(tab.id) && tab.id >= 0 &&
     !tab.active && !tab.discarded && !tab.pinned && !tab.audible &&
     tab.autoDiscardable !== false && !tab.pendingUrl &&
-    /^(https?|file):\/\//i.test(tab.url);
+    /^(https?|file):\/\//i.test(tab.url) && !isWhitelisted(tab.url, whitelist);
 }
 
-async function delayMinutes() {
-  const { freezeDelay } = await chrome.storage.local.get("freezeDelay");
-  return [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
+async function settings() {
+  const { freezeDelay, whitelist = DEFAULT_WHITELIST } =
+    await chrome.storage.local.get(["freezeDelay", "whitelist"]);
+  const delayInMinutes = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
+  return { delayInMinutes, whitelist };
 }
 
-// Serialize overlapping browser events. Only Chrome holds the deadlines and
-// preference; this queue contains no state needed after a worker restart.
+async function initialize() {
+  const stored = await chrome.storage.local.get(["whitelist", "totalSavedMB"]);
+  const defaults = {};
+  if (stored.whitelist === undefined) defaults.whitelist = DEFAULT_WHITELIST;
+  if (stored.totalSavedMB === undefined) defaults.totalSavedMB = 0;
+  if (Object.keys(defaults).length) await chrome.storage.local.set(defaults);
+  await syncAll(true);
+}
+
+// Serialize alarm delivery, bulk freezes, whitelist edits and counter resets.
+// Only Chrome holds persistent state; the queue can go away when idle.
 let pending = Promise.resolve();
 function enqueue(task) {
   const job = pending.then(task);
@@ -38,10 +52,10 @@ async function getTab(id) {
 }
 
 async function syncAll(restart = false) {
-  const [tabs, alarms, delayInMinutes] = await Promise.all([
-    chrome.tabs.query({}), chrome.alarms.getAll(), delayMinutes(),
+  const [tabs, alarms, { delayInMinutes, whitelist }] = await Promise.all([
+    chrome.tabs.query({}), chrome.alarms.getAll(), settings(),
   ]);
-  const wanted = new Set(tabs.filter(eligible).map(tab => alarmName(tab.id)));
+  const wanted = new Set(tabs.filter(tab => eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
   const obsolete = [];
   for (const { name } of alarms) {
     if (!name.startsWith(PREFIX)) continue;
@@ -56,18 +70,18 @@ async function syncAll(restart = false) {
 
 async function syncTab(id) {
   const name = alarmName(id);
-  const tab = await getTab(id);
-  if (!eligible(tab)) {
+  const [tab, { delayInMinutes, whitelist }] = await Promise.all([getTab(id), settings()]);
+  if (!eligible(tab, whitelist)) {
     if (await chrome.alarms.clear(name)) notifyPopup();
   } else if (!await chrome.alarms.get(name)) {
-    await chrome.alarms.create(name, { delayInMinutes: await delayMinutes() });
+    await chrome.alarms.create(name, { delayInMinutes });
     notifyPopup();
   }
 }
 
-async function discardIfEligible(id) {
+async function discardIfEligible(id, whitelist) {
   // Never discard based on the earlier query or the existence of a timer.
-  if (!eligible(await getTab(id))) return "skipped";
+  if (!eligible(await getTab(id), whitelist)) return "skipped";
   try {
     const result = await chrome.tabs.discard(id);
     return result?.discarded ? "frozen" : "failed";
@@ -76,20 +90,38 @@ async function discardIfEligible(id) {
   }
 }
 
-async function freezeNow() {
-  const candidates = (await chrome.tabs.query({})).filter(eligible);
-  const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id)));
-  await syncAll();
-  return {
-    frozen: results.filter(result => result === "frozen").length,
-    failed: results.filter(result => result === "failed").length,
-  };
+async function recordSavings(count) {
+  if (!count) return;
+  const { totalSavedMB = 0 } = await chrome.storage.local.get("totalSavedMB");
+  await chrome.storage.local.set({ totalSavedMB: totalSavedMB + count * SAVED_MB_PER_TAB });
 }
 
-chrome.runtime.onInstalled.addListener(() => enqueue(() => syncAll(true)));
-chrome.runtime.onStartup.addListener(() => enqueue(() => syncAll(true)));
+async function freezeNow() {
+  const [tabs, { whitelist }] = await Promise.all([chrome.tabs.query({}), settings()]);
+  const candidates = tabs.filter(tab => eligible(tab, whitelist));
+  const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id, whitelist)));
+  const frozen = results.filter(result => result === "frozen").length;
+  await recordSavings(frozen);
+  await syncAll();
+  return { frozen, failed: results.filter(result => result === "failed").length };
+}
+
+async function editWhitelist(message) {
+  const domain = domainFromInput(message.domain);
+  if (!domain) return { error: true };
+  const { whitelist } = await settings();
+  const next = new Set(whitelist);
+  if (message.type === "addDomain") next.add(domain);
+  else next.delete(domain);
+  await chrome.storage.local.set({ whitelist: [...next] });
+  return { ok: true };
+}
+
+chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
+chrome.runtime.onStartup.addListener(() => enqueue(initialize));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.freezeDelay) enqueue(() => syncAll(true));
+  if (area !== "local") return;
+  if (changes.freezeDelay || changes.whitelist) enqueue(() => syncAll(Boolean(changes.freezeDelay)));
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => enqueue(async () => {
@@ -117,14 +149,28 @@ chrome.alarms.onAlarm.addListener(alarm => {
     const current = await chrome.alarms.get(alarm.name);
     if (current && current.scheduledTime !== alarm.scheduledTime) return;
     const id = Number(match[1]);
-    const result = await discardIfEligible(id);
+    const { whitelist } = await settings();
+    const result = await discardIfEligible(id, whitelist);
+    if (result === "frozen") await recordSavings(1);
     if (result === "failed") await syncTab(id);
     notifyPopup();
   });
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
-  if (message?.type !== "freezeNow") return;
-  enqueue(freezeNow).then(respond, () => respond({ error: true }));
-  return true; // Keep the response channel open during asynchronous discards.
+  let task;
+  switch (message?.type) {
+    case "freezeNow": task = freezeNow; break;
+    case "addDomain":
+    case "removeDomain": task = () => editWhitelist(message); break;
+    case "resetSavings":
+      task = async () => {
+        await chrome.storage.local.set({ totalSavedMB: 0 });
+        return { ok: true };
+      };
+      break;
+    default: return;
+  }
+  enqueue(task).then(respond, () => respond({ error: true }));
+  return true; // Keep the response channel open while the operation completes.
 });

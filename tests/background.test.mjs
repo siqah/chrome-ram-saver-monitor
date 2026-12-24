@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
+const domains = readFileSync(new URL("../extension/domains.js", import.meta.url), "utf8");
 
 function browser(...initialTabs) {
   const tabs = new Map(initialTabs.map(tab => [tab.id, { url: "https://example.org", ...tab }]));
@@ -16,11 +17,32 @@ function browser(...initialTabs) {
     addListener(fn) { this.dispatch = fn; },
     async emit(...args) {
       this.dispatch(...args);
-      await vm.runInContext("pending", context);
+      await drain();
     },
   });
+  async function drain() {
+    // Storage changes can enqueue more work during an operation.
+    let last;
+    do {
+      last = vm.runInContext("pending", context);
+      await last;
+    } while (last !== vm.runInContext("pending", context));
+  }
   const chrome = {
-    storage: { local: { get: async () => ({ ...settings }) }, onChanged: event() },
+    storage: {
+      local: {
+        get: async () => structuredClone(settings),
+        set: async values => {
+          const changes = {};
+          for (const [key, value] of Object.entries(values)) {
+            changes[key] = { oldValue: settings[key], newValue: value };
+          }
+          Object.assign(settings, structuredClone(values));
+          chrome.storage.onChanged.dispatch(changes, "local");
+        },
+      },
+      onChanged: event(),
+    },
     runtime: {
       onInstalled: event(), onStartup: event(), onMessage: event(),
       sendMessage: async () => {},
@@ -48,15 +70,23 @@ function browser(...initialTabs) {
     },
   };
   function loadWorker() {
-    context = vm.createContext({ chrome, console });
+    context = vm.createContext({ chrome, console, URL, importScripts: file => {
+      assert.equal(file, "domains.js");
+      vm.runInContext(domains, context);
+    } });
     vm.runInContext(source, context);
+  }
+  async function send(type, domain) {
+    const result = await new Promise(resolve => {
+      assert.equal(chrome.runtime.onMessage.dispatch({ type, domain }, {}, resolve), true);
+    });
+    await drain();
+    return result;
   }
   loadWorker();
   return {
-    chrome, tabs, alarms, discards, settings, loadWorker,
-    freeze: () => new Promise(resolve => {
-      assert.equal(chrome.runtime.onMessage.dispatch({ type: "freezeNow" }, {}, resolve), true);
-    }),
+    chrome, tabs, alarms, discards, settings, loadWorker, send,
+    freeze: () => send("freezeNow"),
     fire: async id => {
       const alarm = alarms.get(`tab_freeze_${id}`);
       alarms.delete(alarm.name); // Chrome removes one-shot alarms at delivery.
@@ -150,4 +180,83 @@ test("manual rechecks avoid newly pinned tabs; one refusal does not stop the bat
   const result = await b.freeze();
   assert.deepEqual([result.failed, result.frozen], [1, 1]);
   assert.deepEqual(b.discards, [3]);
+  assert.equal(b.settings.totalSavedMB, 150);
+});
+
+test("domain input strips paths, ports and trailing dots and rejects invalid hosts", () => {
+  const context = vm.createContext({ URL });
+  vm.runInContext(domains, context);
+  const parse = context.domainFromInput;
+  assert.equal(parse("  HTTPS://GitHub.COM.:443/org/repo?x#y "), "github.com");
+  assert.equal(parse("localhost:3000/admin"), "localhost");
+  assert.equal(parse("BÜCHER.example/a"), "xn--bcher-kva.example");
+  assert.equal(parse("[::1]:3000"), "[::1]");
+  for (const bad of ["", "not a host", "*.example.com", "a..b", "chrome://settings",
+    "ftp://example.org", "https://user@example.org", "https://", "abc.com:65536"]) {
+    assert.equal(parse(bad), "", bad);
+  }
+  assert.equal(context.isWhitelisted("bad url", ["github.com"]), false);
+});
+
+test("defaults protect local sites; removing both survives updates and worker restarts", async () => {
+  const b = browser({ id: 1, url: "http://localhost:3000/" }, { id: 2, url: "http://127.0.0.1:9000/" });
+  await b.chrome.runtime.onInstalled.emit();
+  assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
+  assert.equal(b.settings.totalSavedMB, 0);
+  assert.equal(b.alarms.size, 0);
+  assert.equal((await b.freeze()).frozen, 0);
+  await b.send("removeDomain", "localhost");
+  await b.send("removeDomain", "127.0.0.1");
+  b.loadWorker();
+  await b.chrome.runtime.onInstalled.emit();
+  assert.deepEqual(b.settings.whitelist, []);
+  assert.equal(b.alarms.size, 2);
+});
+
+test("whitelist edits cancel exact and subdomain timers but not suffix lookalikes", async () => {
+  const b = browser(
+    { id: 1, url: "https://github.com" },
+    { id: 2, url: "https://docs.api.github.com.:8080/help" },
+    { id: 3, url: "https://notgithub.com" },
+    { id: 4, url: "https://github.com.example.org/github.com" },
+  );
+  await b.chrome.runtime.onInstalled.emit();
+  const late = b.alarms.get("tab_freeze_2");
+  const unrelated = b.alarms.get("tab_freeze_3");
+  await b.send("addDomain", "https://GitHub.com/repo");
+  await b.send("addDomain", "github.com");
+  assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1", "github.com"]);
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_3", "tab_freeze_4"]);
+  assert.equal(b.alarms.get("tab_freeze_3"), unrelated);
+  await b.chrome.alarms.onAlarm.emit(late);
+  assert.deepEqual(b.discards, []);
+  assert.equal((await b.freeze()).frozen, 2);
+  assert.deepEqual(b.discards, [3, 4]);
+  assert.equal(b.settings.totalSavedMB, 300);
+  await b.send("removeDomain", "github.com");
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_1", "tab_freeze_2"]);
+});
+
+test("navigation to a whitelisted host before discard blocks both paths", async () => {
+  const b = browser({ id: 1 });
+  await b.chrome.runtime.onStartup.emit();
+  b.chrome.tabs.get = async () => ({ id: 1, url: "http://app.localhost:8000" });
+  await b.fire(1);
+  assert.equal((await b.freeze()).frozen, 0);
+  assert.deepEqual(b.discards, []);
+  assert.equal(b.settings.totalSavedMB, 0);
+});
+
+test("overlapping alarm and bulk requests count only successes; reset is serialized", async () => {
+  const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
+  await b.chrome.runtime.onStartup.emit();
+  await Promise.all([b.fire(1), b.freeze(), b.freeze()]);
+  assert.equal(b.settings.totalSavedMB, 450);
+  b.loadWorker();
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.settings.totalSavedMB, 450);
+  b.tabs.get(2).discarded = false;
+  await Promise.all([b.freeze(), b.send("resetSavings")]);
+  assert.equal(b.settings.totalSavedMB, 0);
+  assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
 });
