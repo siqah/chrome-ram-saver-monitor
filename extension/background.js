@@ -39,7 +39,7 @@ async function initialize() {
 // Only Chrome holds persistent state; the queue can go away when idle.
 let pending = Promise.resolve();
 function enqueue(task) {
-  const job = pending.then(task);
+  const job = pending.then(() => task());
   pending = job.catch(() => console.warn("Tab freeze operation failed."));
   return job;
 }
