@@ -236,10 +236,11 @@ summary svg { color: var(--violet); }
   color: var(--muted);
 }
 #toggle-tab-tools[aria-expanded="true"] { background: #b39aff20; color: var(--violet); }
+#tabs:has(#tab-sort option:checked:not([value="default"])) #toggle-tab-tools { color: var(--violet); }
 #tab-tools:not([hidden]) { display: flex; gap: 6px; padding-bottom: 5px; }
-#tab-tools input {
-  flex: 1;
-  min-width: 0;
+#tab-search { flex: 1; min-width: 0; }
+#tab-sort { cursor: pointer; max-width: 40%; }
+#tab-tools input, #tab-tools select {
   height: 28px;
   padding: 0 8px;
   border: 1px solid #404050;

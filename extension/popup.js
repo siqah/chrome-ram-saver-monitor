@@ -16,6 +16,7 @@ const domainFeedback = $("#domain-feedback");
 const tabTools = $("#tab-tools");
 const toggleTabTools = $("#toggle-tab-tools");
 const tabSearch = $("#tab-search");
+const tabSort = $("#tab-sort");
 let whitelist = DEFAULT_WHITELIST;
 let activeUrl = "";
 let tabs = [];
@@ -139,28 +140,43 @@ function renderTabs() {
   renderTabList();
 }
 
-function renderTabList() {
-  const failed = failures.has("tabs");
-  const query = tabSearch.value.trim().toLowerCase();
+function visibleTabs(query) {
   const visible = tabs.filter(tab => {
     if (filter && stateOf(tab) !== filter) return false;
     return !query || (tab.title || "Untitled tab").toLowerCase().includes(query)
       || siteHostname(tab.url).includes(query);
-  });
-  const rows = visible.map(tab => {
+  }).map(tab => {
     // Timed tabs still use RAM until Chrome confirms the discard.
     const state = stateOf(tab);
     const deadline = timers.get(`tab_freeze_${tab.id}`);
     const timed = state === "using" && Number.isFinite(deadline);
     const protectedTab = isWhitelisted(tab.url, whitelist);
     const badge = protectedTab ? "protected" : timed ? "timer" : state;
+    return { tab, state, deadline, badge };
+  });
+
+  // Sort only the filtered copy so switching back restores Chrome's order.
+  if (tabSort.value === "inactivity") {
+    visible.sort(({ tab: a }, { tab: b }) => Number(a.active) - Number(b.active)
+      || (a.lastAccessed ?? Number.MAX_SAFE_INTEGER) - (b.lastAccessed ?? Number.MAX_SAFE_INTEGER));
+  } else if (tabSort.value === "status") {
+    const rank = { focused: 0, using: 1, timer: 2, freed: 3, protected: 4 };
+    visible.sort((a, b) => rank[a.badge] - rank[b.badge]);
+  }
+  return visible;
+}
+
+function renderTabList() {
+  const failed = failures.has("tabs");
+  const query = tabSearch.value.trim().toLowerCase();
+  const rows = visibleTabs(query).map(({ tab, state, deadline, badge }) => {
     const row = createRow(tab.title || "Untitled tab", tab.favIconUrl, badge);
     if (badge === "timer") {
       const countdown = document.createElement("span");
       countdown.className = "countdown";
       countdown.dataset.deadline = deadline;
       row.querySelector(".badge").append(countdown);
-    } else if (protectedTab) {
+    } else if (badge === "protected") {
       const label = row.querySelector(".badge");
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · RAM Freed");
@@ -204,6 +220,8 @@ async function refresh(id) {
       activeUrl = active[0]?.url || "";
       timers = new Map(alarms.map(alarm => [alarm.name, alarm.scheduledTime]));
       tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
+      // Chrome versions before 121 don't expose the last access time.
+      tabSort.querySelector('[value="inactivity"]').disabled = !tabs.some(tab => Number.isFinite(tab.lastAccessed));
       renderTabs();
     } else {
       renderExtensions(items);
@@ -433,6 +451,7 @@ toggleTabTools.addEventListener("click", () => {
   }
 });
 tabSearch.addEventListener("input", updateTabView);
+tabSort.addEventListener("change", updateTabView);
 
 for (const [state, label] of Object.entries(states)) {
   const button = $(`.legend .${state}`);
