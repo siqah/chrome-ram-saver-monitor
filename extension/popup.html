@@ -64,16 +64,15 @@
     </section>
 
     <section class="controls" aria-label="Tab freezing">
-      <label for="delay">
-        <svg aria-hidden="true"><use href="#timer"/></svg>
-        Auto-freeze after
-        <select id="delay" disabled>
+      <div class="automation">
+        <label><input id="automatic" type="checkbox" role="switch" disabled> Auto-freeze</label>
+        <select id="delay" aria-label="Freeze delay" disabled>
           <option value="1">1 min</option>
           <option value="2" selected>2 mins</option>
           <option value="5">5 mins</option>
           <option value="10">10 mins</option>
         </select>
-      </label>
+      </div>
       <button id="freeze" title="Discard eligible tabs. They reload when reopened.">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 2v20M3.34 7l17.32 10m0-10L3.34 17M9 4l3 3 3-3m-6 16 3-3 3 3M4 10l4-1-1-4m10 14-1-4 4-1M4 14l4 1-1 4m10-14-1 4 4 1"/>

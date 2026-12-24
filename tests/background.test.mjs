@@ -103,6 +103,17 @@ const excluded = [
     .map(url => ({ url })),
 ];
 
+test("disabling automation cancels pending and late alarms but keeps manual controls", async () => {
+  const b = browser({ id: 1 });
+  await b.chrome.runtime.onInstalled.emit();
+  const old = b.alarms.get("tab_freeze_1");
+  await b.chrome.storage.local.set({ autoFreeze: false });
+  await b.chrome.alarms.onAlarm.emit(old);
+  assert.equal(b.alarms.size, 0);
+  assert.equal(b.discards.length, 0);
+  assert.equal((await b.freeze()).frozen, 1);
+});
+
 test("installation and bulk freeze exclude unsafe tabs, even across a worker restart", async () => {
   const b = browser({ id: 1 }, ...excluded.map((tab, i) => ({ id: i + 2, ...tab })));
   await b.chrome.runtime.onInstalled.emit();

@@ -122,9 +122,20 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
 .legend b { margin-left: auto; font-size: 14px; font-weight: 650; color: white; }
 
 .controls { margin-bottom: 8px; }
-.controls label, #freeze { display: flex; align-items: center; gap: 8px; }
+.automation, .controls label, #freeze { display: flex; align-items: center; gap: 8px; }
 .controls label { color: #e2e2ed; font-weight: 500; }
-.controls label svg { color: var(--violet); }
+.controls label, #automatic { cursor: pointer; }
+#automatic {
+  appearance: none;
+  width: 31px;
+  margin: 0;
+  padding: 3px;
+  background: #595b71;
+  border-radius: 15px;
+}
+#automatic::before { content: ""; display: block; width: 12px; height: 12px; background: white; border-radius: 50%; }
+#automatic:checked { background: var(--violet); }
+#automatic:checked::before { transform: translateX(13px); background: #251948; }
 #delay {
   margin-left: auto;
   height: 30px;

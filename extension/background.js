@@ -16,13 +16,13 @@ function eligible(tab, whitelist) {
 }
 
 async function settings() {
-  const { freezeDelay, whitelist = DEFAULT_WHITELIST } =
-    await chrome.storage.local.get(["freezeDelay", "whitelist"]);
+  const { freezeDelay, whitelist = DEFAULT_WHITELIST, autoFreeze = true } =
+    await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze"]);
   if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
     throw new Error("Cannot verify the domain whitelist");
   }
   const delayInMinutes = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
-  return { delayInMinutes, whitelist };
+  return { delayInMinutes, whitelist, automatic: autoFreeze === true };
 }
 
 async function initialize() {
@@ -57,10 +57,10 @@ async function getTab(id) {
 }
 
 async function syncAll(restart = false) {
-  const [tabs, alarms, { delayInMinutes, whitelist }] = await Promise.all([
+  const [tabs, alarms, { delayInMinutes, whitelist, automatic }] = await Promise.all([
     chrome.tabs.query({}), chrome.alarms.getAll(), settings(),
   ]);
-  const wanted = new Set(tabs.filter(tab => eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
+  const wanted = new Set(tabs.filter(tab => automatic && eligible(tab, whitelist)).map(tab => alarmName(tab.id)));
   const obsolete = [];
   for (const { name } of alarms) {
     if (!name.startsWith(PREFIX)) continue;
@@ -82,8 +82,8 @@ async function syncAll(restart = false) {
 
 async function syncTab(id) {
   const name = alarmName(id);
-  const [tab, { delayInMinutes, whitelist }] = await Promise.all([getTab(id), settings()]);
-  if (!eligible(tab, whitelist)) {
+  const [tab, { delayInMinutes, whitelist, automatic }] = await Promise.all([getTab(id), settings()]);
+  if (!automatic || !eligible(tab, whitelist)) {
     if (await chrome.alarms.clear(name)) notifyPopup();
   } else if (!await chrome.alarms.get(name)) {
     await chrome.alarms.create(name, { delayInMinutes });
@@ -139,7 +139,7 @@ chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
 chrome.runtime.onStartup.addListener(() => enqueue(initialize));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.freezeDelay || changes.whitelist) enqueue(() => syncAll(Boolean(changes.freezeDelay)));
+  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze) enqueue(() => syncAll(Boolean(changes.freezeDelay)));
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => enqueue(async () => {
@@ -167,7 +167,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
     const current = await chrome.alarms.get(alarm.name);
     if (current && current.scheduledTime !== alarm.scheduledTime) return;
     const id = Number(match[1]);
-    const { whitelist } = await settings();
+    const { whitelist, automatic } = await settings();
+    if (!automatic) return;
     const result = await discardIfEligible(id, whitelist);
     try {
       if (result === "frozen") await recordSavings(1);
