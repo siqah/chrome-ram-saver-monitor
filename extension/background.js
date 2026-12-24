@@ -195,8 +195,9 @@ async function recordSavings(count) {
   await updateBadge();
 }
 
-async function freezeNow(tabId = null) {
-  const [tabs, { whitelist }] = await Promise.all([chrome.tabs.query({}), settings()]);
+async function freezeNow(tabId = null, windowId = null) {
+  const query = Number.isInteger(windowId) ? { windowId } : {};
+  const [tabs, { whitelist }] = await Promise.all([chrome.tabs.query(query), settings()]);
   const candidates = tabs.filter(tab => (tabId === null || tab.id === tabId) && eligible(tab, whitelist));
   const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id, whitelist)));
   const frozen = results.filter(result => result === "frozen").length;
@@ -390,7 +391,11 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       if (!Number.isInteger(message.tabId)) return;
       task = () => freezeNow(message.tabId);
       break;
-    case "freezeNow": task = freezeNow; break;
+    case "freezeNow": task = () => freezeNow(); break;
+    case "freezeWindow":
+      if (!Number.isInteger(message.windowId)) return;
+      task = () => freezeNow(null, message.windowId);
+      break;
     case "closeDuplicates": task = closeDuplicates; break;
     case "addDomain":
     case "removeDomain": task = () => editWhitelist(message); break;

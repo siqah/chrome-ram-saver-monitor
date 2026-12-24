@@ -164,11 +164,18 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
 #pause, #resume { margin-left: auto; }
 #resume { color: var(--moss); cursor: pointer; }
 #delay { width: 88px; cursor: pointer; }
+.freeze-row { display: flex; gap: 6px; margin-top: 8px; }
+#freeze-window {
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
 #freeze {
   justify-content: center;
-  width: 100%;
+  flex: 1;
   height: 34px;
-  margin-top: 8px;
   border-radius: 6px;
   background: var(--clay);
   color: var(--clay-ink);

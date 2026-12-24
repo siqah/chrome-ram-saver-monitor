@@ -109,6 +109,7 @@
           return { restored: true };
         }
         if (type === "freezeNow") return freezeSamples();
+        if (type === "freezeWindow") return freezeSamples();
         if (type === "closeDuplicates") {
           const seen = new Set();
           let closed = 0;

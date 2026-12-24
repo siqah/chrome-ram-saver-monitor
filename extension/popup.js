@@ -478,11 +478,14 @@ $("#close-duplicates").addEventListener("click", async () => {
   }
 });
 
-freeze.addEventListener("click", async () => {
+async function sleepTabs(type, extra = {}) {
   freeze.disabled = true;
+  $("#freeze-window").disabled = true;
   feedback.textContent = "Looking for tabs that can sleep…";
   try {
-    const { frozen, failed, savingsError, timersError } = await request("freezeNow");
+    const result = await chrome.runtime.sendMessage({ type, ...extra });
+    if (!result || result.error) throw new Error("Worker request failed");
+    const { frozen, failed, savingsError, timersError } = result;
     if (savingsError && timersError) feedback.textContent = `${frozen} put to sleep. The estimate and timers didn’t update.`;
     else if (savingsError) feedback.textContent = `${frozen} put to sleep. Couldn’t save the estimate.`;
     else if (timersError) feedback.textContent = `${frozen} put to sleep. Some timers couldn’t be set.`;
@@ -493,8 +496,18 @@ freeze.addEventListener("click", async () => {
     feedback.textContent = "Couldn’t sleep those tabs. Try again.";
   } finally {
     freeze.disabled = false;
+    $("#freeze-window").disabled = false;
     refresh("tabs");
   }
+}
+freeze.addEventListener("click", () => sleepTabs("freezeNow"));
+$("#freeze-window").addEventListener("click", async () => {
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!Number.isInteger(current?.windowId)) {
+    feedback.textContent = "Couldn’t tell which window is open.";
+    return;
+  }
+  sleepTabs("freezeWindow", { windowId: current.windowId });
 });
 
 function refreshAll() {

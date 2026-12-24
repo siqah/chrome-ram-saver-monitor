@@ -92,9 +92,12 @@
           <option value="custom">Custom…</option>
         </select>
       </div>
-      <button id="freeze" title="Sleep eligible background tabs. They reload when you open them.">
-        <span>Sleep background tabs</span>
-      </button>
+      <div class="freeze-row">
+        <button id="freeze" title="Sleep eligible background tabs. They reload when you open them.">
+          <span>Sleep background tabs</span>
+        </button>
+        <button id="freeze-window" title="Sleep background tabs in this window only">This window</button>
+      </div>
       <button id="close-duplicates" hidden>Close duplicate tabs</button>
       <div class="protection">
         <button id="protect">

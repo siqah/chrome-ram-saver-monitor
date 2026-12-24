@@ -467,6 +467,20 @@ test("shared settings travel to sync and a remote change updates this device", a
   assert.equal(synced.minTabs, 4);
 });
 
+test("sleeping this window leaves eligible tabs in other windows loaded", async () => {
+  const b = browser(
+    { id: 1, windowId: 1 },
+    { id: 2, windowId: 1, active: true },
+    { id: 3, windowId: 2 },
+  );
+  const frozen = await new Promise(resolve => {
+    assert.equal(b.chrome.runtime.onMessage.dispatch({ type: "freezeWindow", windowId: 1 }, {}, resolve), true);
+  });
+  assert.equal(frozen.frozen, 1);
+  assert.deepEqual(b.discards, [1]);
+  assert.equal(b.tabs.get(3).discarded, undefined);
+});
+
 test("a rejected timer write does not erase successful discards or block other timers", async () => {
   const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
   const discard = b.chrome.tabs.discard;
