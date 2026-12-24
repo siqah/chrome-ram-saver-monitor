@@ -48,6 +48,12 @@ function browser(...initialTabs) {
       sendMessage: async () => {},
     },
     commands: { onCommand: event() },
+    contextMenus: {
+      items: [],
+      onClicked: event(),
+      removeAll: async () => { chrome.contextMenus.items = []; },
+      create: item => { chrome.contextMenus.items.push(item); },
+    },
     action: {
       badge: "",
       title: "",
@@ -64,6 +70,7 @@ function browser(...initialTabs) {
       getAll: async () => [...alarms.values()],
       clear: async name => alarms.delete(name),
     },
+    windows: { update: async () => {} },
     tabs: {
       onCreated: event(), onUpdated: event(), onRemoved: event(), onActivated: event(), onReplaced: event(),
       query: async (filter = {}) => structuredClone([...tabs.values()].filter(tab =>
@@ -72,6 +79,7 @@ function browser(...initialTabs) {
         if (!tabs.has(id)) throw new Error("Tab closed");
         return { ...tabs.get(id) };
       },
+      update: async (id, changes) => Object.assign(tabs.get(id), changes),
       discard: async id => {
         discards.push(id);
         return Object.assign(tabs.get(id), { discarded: true });
@@ -411,6 +419,18 @@ test("keyboard commands sleep background tabs and toggle a 30 minute pause", asy
   await b.chrome.commands.onCommand.emit("pause-sleeping");
   assert.equal(b.settings.pauseUntil, 0);
   assert.ok(b.alarms.has("tab_freeze_1"));
+});
+
+test("the page menu can sleep, wake, and keep the current site loaded", async () => {
+  const b = browser({ id: 1, url: "https://docs.example.org/guide" }, { id: 2, active: true });
+  await b.chrome.runtime.onInstalled.emit();
+  assert.deepEqual(b.chrome.contextMenus.items.map(item => item.id), ["sleep-tab", "wake-tab", "keep-site"]);
+  await b.chrome.contextMenus.onClicked.emit({ menuItemId: "sleep-tab" }, b.tabs.get(1));
+  assert.deepEqual(b.discards, [1]);
+  await b.chrome.contextMenus.onClicked.emit({ menuItemId: "wake-tab" }, b.tabs.get(1));
+  assert.equal(b.tabs.get(1).active, true);
+  await b.chrome.contextMenus.onClicked.emit({ menuItemId: "keep-site" }, { id: 1, url: "https://docs.example.org/guide" });
+  assert.ok(b.settings.whitelist.includes("docs.example.org"));
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {

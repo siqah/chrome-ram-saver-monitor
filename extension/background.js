@@ -216,8 +216,38 @@ async function editWhitelist(message) {
   return { ok: true };
 }
 
-chrome.runtime.onInstalled.addListener(() => enqueue(initialize));
-chrome.runtime.onStartup.addListener(() => enqueue(initialize));
+async function installMenu() {
+  if (!chrome.contextMenus) return;
+  await chrome.contextMenus.removeAll();
+  const items = [
+    ["sleep-tab", "Sleep this tab"],
+    ["wake-tab", "Wake this tab"],
+    ["keep-site", "Keep this site loaded"],
+  ];
+  for (const [id, title] of items) {
+    chrome.contextMenus.create({ id, title, contexts: ["page", "action"] });
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => enqueue(async () => {
+  await installMenu();
+  await initialize();
+}));
+chrome.runtime.onStartup.addListener(() => enqueue(async () => {
+  await installMenu();
+  await initialize();
+}));
+
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (!tab || !Number.isInteger(tab.id)) return;
+    if (info.menuItemId === "sleep-tab") enqueue(() => freezeNow(tab.id));
+    if (info.menuItemId === "wake-tab") enqueue(() => restoreTab(tab.id));
+    if (info.menuItemId === "keep-site") {
+      enqueue(() => editWhitelist({ type: "addDomain", domain: siteHostname(tab.url) }));
+    }
+  });
+}
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   const restart = Boolean(changes.freezeDelay || changes.domainDelays);
