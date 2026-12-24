@@ -107,6 +107,16 @@
         Tabs &amp; Memory State <span class="count">–</span>
         <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
       </summary>
+      <button id="toggle-tab-tools" aria-expanded="false" aria-controls="tab-tools"
+        aria-label="Search tabs" title="Search tabs">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
+        </svg>
+      </button>
+      <div id="tab-tools" hidden>
+        <input id="tab-search" type="search" aria-label="Search tabs by title or domain"
+          placeholder="Search by title or domain" autocomplete="off" spellcheck="false">
+      </div>
       <ul aria-label="Open tabs" tabindex="0"><li>Reading tabs…</li></ul>
     </details>
 

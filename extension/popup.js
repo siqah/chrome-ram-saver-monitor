@@ -13,6 +13,9 @@ const protect = $("#protect");
 const dialog = $("#whitelist");
 const domainInput = $("#domain");
 const domainFeedback = $("#domain-feedback");
+const tabTools = $("#tab-tools");
+const toggleTabTools = $("#toggle-tab-tools");
+const tabSearch = $("#tab-search");
 let whitelist = DEFAULT_WHITELIST;
 let activeUrl = "";
 let tabs = [];
@@ -133,7 +136,17 @@ function renderTabs() {
     offset += size;
   }
 
-  const visible = tabs.filter(tab => !filter || stateOf(tab) === filter);
+  renderTabList();
+}
+
+function renderTabList() {
+  const failed = failures.has("tabs");
+  const query = tabSearch.value.trim().toLowerCase();
+  const visible = tabs.filter(tab => {
+    if (filter && stateOf(tab) !== filter) return false;
+    return !query || (tab.title || "Untitled tab").toLowerCase().includes(query)
+      || siteHostname(tab.url).includes(query);
+  });
   const rows = visible.map(tab => {
     // Timed tabs still use RAM until Chrome confirms the discard.
     const state = stateOf(tab);
@@ -159,8 +172,9 @@ function renderTabs() {
     }
     return row;
   });
-  const empty = filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
-  const count = filter ? `${rows.length} / ${tabs.length}` : tabs.length;
+  const empty = query ? "No matching tabs. Try another title or domain."
+    : filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
+  const count = filter || query ? `${rows.length} / ${tabs.length}` : tabs.length;
   showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
   updateCountdowns();
 }
@@ -402,6 +416,23 @@ function refreshAll() {
   refresh("tabs");
   refresh("extensions");
 }
+
+function updateTabView() {
+  renderTabList();
+  $("#tabs ul").scrollTop = 0;
+}
+
+toggleTabTools.addEventListener("click", () => {
+  tabTools.hidden = !tabTools.hidden;
+  toggleTabTools.setAttribute("aria-expanded", !tabTools.hidden);
+  if (!tabTools.hidden) {
+    tabSearch.focus();
+  } else if (tabSearch.value) {
+    tabSearch.value = "";
+    updateTabView();
+  }
+});
+tabSearch.addEventListener("input", updateTabView);
 
 for (const [state, label] of Object.entries(states)) {
   const button = $(`.legend .${state}`);

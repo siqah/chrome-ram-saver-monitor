@@ -191,8 +191,11 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
    can cap the toolbar popup below its usual 600 CSS pixels. */
 main { --rows: 5; --extension-rows: 2; --feedback-rows: 0; }
 main:has(#feedback:not(:empty)) { --feedback-rows: 1; }
-main:has(#extensions[open]) #tabs ul {
-  max-height: calc((var(--rows) - var(--extension-rows) - var(--feedback-rows)) * 31px);
+#tabs { position: relative; --shared-rows: 0; --tools-rows: 0; }
+main:has(#extensions[open]) #tabs { --shared-rows: var(--extension-rows); }
+#tabs:has(#tab-tools:not([hidden])) { --tools-rows: 1; }
+#tabs ul {
+  max-height: max(31px, calc((var(--rows) - var(--shared-rows) - var(--feedback-rows) - var(--tools-rows)) * 31px));
 }
 main:has(#tabs[open]) #extensions ul { max-height: calc(var(--extension-rows) * 31px); }
 @media (min-resolution: 2dppx) and (max-height: 540px) {
@@ -221,6 +224,32 @@ summary svg { color: var(--violet); }
 }
 .arrow { margin-left: auto; color: var(--muted); width: 16px; }
 [open] .arrow { transform: rotate(180deg); }
+#tabs[open] .count { margin-right: 32px; }
+#toggle-tab-tools {
+  position: absolute;
+  top: 4px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+#toggle-tab-tools[aria-expanded="true"] { background: #b39aff20; color: var(--violet); }
+#tab-tools:not([hidden]) { display: flex; gap: 6px; padding-bottom: 5px; }
+#tab-tools input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #404050;
+  border-radius: 7px;
+  background: #252632;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+#tab-search::placeholder { color: var(--muted); }
 ul {
   margin: 0;
   padding: 0;
