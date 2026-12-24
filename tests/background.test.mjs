@@ -67,6 +67,9 @@ function browser(...initialTabs) {
         discards.push(id);
         return Object.assign(tabs.get(id), { discarded: true });
       },
+      remove: async id => {
+        if (!tabs.delete(id)) throw new Error("Tab closed");
+      },
     },
   };
   function loadWorker() {
@@ -356,6 +359,21 @@ test("a storage write failure preserves the freeze result, cleans alarms and all
   b.tabs.get(1).discarded = false;
   await b.freeze();
   assert.equal(b.settings.totalSavedMB, 150);
+});
+
+test("closing duplicates keeps the front tab and leaves pinned or audible copies", async () => {
+  const b = browser(
+    { id: 1, url: "https://news.example/story", active: true },
+    { id: 2, url: "https://news.example/story" },
+    { id: 3, url: "https://news.example/story", pinned: true },
+    { id: 4, url: "https://news.example/story", audible: true },
+    { id: 5, url: "https://other.example/" },
+    { id: 6, url: "chrome://settings" },
+    { id: 7, url: "chrome://settings" },
+  );
+  const result = await b.send("closeDuplicates");
+  assert.equal(result.closed, 1);
+  assert.deepEqual([...b.tabs.keys()], [1, 3, 4, 5, 6, 7]);
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {

@@ -145,6 +145,43 @@ async function freezeNow(tabId = null) {
   };
 }
 
+function duplicateExtras(tabs) {
+  const groups = new Map();
+  for (const tab of tabs) {
+    if (!Number.isInteger(tab.id) || tab.id < 0 || !siteHostname(tab.url)) continue;
+    if (!groups.has(tab.url)) groups.set(tab.url, []);
+    groups.get(tab.url).push(tab);
+  }
+  const extras = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const ranked = [...group].sort((a, b) =>
+      Number(b.active) - Number(a.active) || Number(b.pinned) - Number(a.pinned) ||
+      Number(b.audible) - Number(a.audible) || a.id - b.id);
+    const keep = ranked[0].id;
+    for (const tab of group) {
+      // Keep the tab in front, and leave pinned or audible copies alone.
+      if (tab.id !== keep && !tab.active && !tab.pinned && !tab.audible) extras.push(tab.id);
+    }
+  }
+  return extras;
+}
+
+async function closeDuplicates() {
+  const extras = duplicateExtras(await chrome.tabs.query({}));
+  let closed = 0;
+  for (const id of extras) {
+    try {
+      await chrome.tabs.remove(id);
+      closed++;
+    } catch {
+      // The tab may already have been closed.
+    }
+  }
+  await syncAll();
+  return { closed };
+}
+
 async function editWhitelist(message) {
   const domain = domainFromInput(message.domain);
   if (!domain) return { error: true };
@@ -231,6 +268,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
       task = () => freezeNow(message.tabId);
       break;
     case "freezeNow": task = freezeNow; break;
+    case "closeDuplicates": task = closeDuplicates; break;
     case "addDomain":
     case "removeDomain": task = () => editWhitelist(message); break;
     case "resetSavings":

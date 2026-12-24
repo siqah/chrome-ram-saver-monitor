@@ -138,6 +138,29 @@ function renderTabs() {
   }
 
   renderTabList();
+  const extras = duplicateExtras(tabs);
+  const closer = $("#close-duplicates");
+  closer.hidden = extras === 0;
+  closer.textContent = extras === 1 ? "Close 1 duplicate tab" : `Close ${extras} duplicate tabs`;
+}
+
+function duplicateExtras(list) {
+  const groups = new Map();
+  for (const tab of list) {
+    if (!siteHostname(tab.url)) continue;
+    groups.set(tab.url, (groups.get(tab.url) || 0) + 1);
+  }
+  let extras = 0;
+  for (const [url, count] of groups) {
+    if (count < 2) continue;
+    const group = list.filter(tab => tab.url === url);
+    const ranked = [...group].sort((a, b) =>
+      Number(b.active) - Number(a.active) || Number(b.pinned) - Number(a.pinned) ||
+      Number(b.audible) - Number(a.audible) || a.id - b.id);
+    const keep = ranked[0].id;
+    extras += group.filter(tab => tab.id !== keep && !tab.active && !tab.pinned && !tab.audible).length;
+  }
+  return extras;
 }
 
 function visibleTabs(query) {
@@ -418,6 +441,22 @@ delay.addEventListener("change", () => {
 $("#custom-delay").addEventListener("close", () => {
   if ($("#custom-delay").returnValue === "save") saveDelay($("#minutes").valueAsNumber);
   else loadPreferences();
+});
+
+$("#close-duplicates").addEventListener("click", async () => {
+  const button = $("#close-duplicates");
+  button.disabled = true;
+  feedback.textContent = "";
+  try {
+    const { closed } = await request("closeDuplicates");
+    feedback.textContent = closed === 1 ? "Closed 1 duplicate tab." :
+      closed ? `Closed ${closed} duplicate tabs.` : "No duplicate tabs could be closed.";
+  } catch {
+    feedback.textContent = "Couldn’t close duplicate tabs. Try again.";
+  } finally {
+    button.disabled = false;
+    refresh("tabs");
+  }
 });
 
 freeze.addEventListener("click", async () => {

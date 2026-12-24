@@ -34,6 +34,10 @@
         <path fill="white" d="M10 8v8l7-4Z"/>`),
     },
     {
+      title: "GitHub - microsoft/vscode again", url: "https://github.com/microsoft/vscode",
+      lastAccessed: Date.now() - 120000,
+    },
+    {
       title: "Inbox (12) - Gmail", discarded: true, url: "https://mail.google.com",
       lastAccessed: Date.now() - 240000,
       favIconUrl: svg(`<path fill="#4285f4" d="M0 7v14h5V10Z"/><path fill="#34a853" d="M24 7v14h-5V10Z"/>
@@ -105,6 +109,20 @@
           return { restored: true };
         }
         if (type === "freezeNow") return freezeSamples();
+        if (type === "closeDuplicates") {
+          const seen = new Set();
+          let closed = 0;
+          for (let id = tabs.length - 1; id >= 0; id--) {
+            const tab = tabs[id];
+            if (!tab.url?.startsWith("http")) continue;
+            if (seen.has(tab.url) && !tab.active && !tab.pinned && !tab.audible) {
+              tabs.splice(id, 1);
+              closed++;
+            } else seen.add(tab.url);
+          }
+          schedule();
+          return { closed };
+        }
         if (type === "resetSavings") save({ totalSavedMB: 0 });
         else {
           const next = new Set(preferences.whitelist);
