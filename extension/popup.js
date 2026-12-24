@@ -182,7 +182,7 @@ function renderTabList() {
       if (state === "freed") label.append(" · RAM Freed");
     }
     if (state === "freed") tabAction(row, tab, "Restore tab", "restoreTab", $("#refresh svg"));
-    if (state === "using" && !protectedTab && !tab.pinned && !tab.audible &&
+    if (state === "using" && badge !== "protected" && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
       tabAction(row, tab, "Freeze tab", "freezeTab", $("#freeze svg"));
     }

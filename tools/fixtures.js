@@ -67,13 +67,13 @@
     Object.assign(preferences, values);
     localStorage.setItem("previewSettings", JSON.stringify(preferences));
     for (const listener of subscribers) listener(changes, "local");
-    if (changes.freezeDelay || changes.whitelist) schedule();
+    if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) schedule();
   }
   const eligible = tab => !tab.active && !tab.discarded && !isWhitelisted(tab.url, preferences.whitelist);
   let timer;
   let scheduledTime;
-  function freezeSamples() {
-    const candidates = tabs.filter(eligible);
+  function freezeSamples(only) {
+    const candidates = tabs.filter((tab, index) => (only === undefined || only === index) && eligible(tab));
     for (const tab of candidates) tab.discarded = true;
     save({ totalSavedMB: preferences.totalSavedMB + 150 * candidates.length });
     listeners.dispatchEvent(new Event("onActivated"));
@@ -81,16 +81,29 @@
   }
   function schedule() {
     window.clearTimeout(timer);
+    scheduledTime = null;
+    listeners.dispatchEvent(new Event("onActivated"));
+    if (preferences.autoFreeze === false) return;
+    if (preferences.pauseUntil > Date.now()) {
+      timer = window.setTimeout(() => save({ pauseUntil: 0 }), preferences.pauseUntil - Date.now());
+      return;
+    }
     const delay = preferences.freezeDelay * 60000;
     scheduledTime = Date.now() + delay;
     timer = window.setTimeout(freezeSamples, delay);
-    listeners.dispatchEvent(new Event("onActivated"));
   }
   schedule();
   const preview = {
     runtime: api({
       id: "monitor",
-      sendMessage: async ({ type, domain }) => {
+      sendMessage: async ({ type, domain, tabId }) => {
+        if (type === "freezeTab") return freezeSamples(tabId);
+        if (type === "restoreTab") {
+          tabs.forEach((tab, id) => { tab.active = id === tabId; });
+          tabs[tabId].discarded = false;
+          schedule();
+          return { restored: true };
+        }
         if (type === "freezeNow") return freezeSamples();
         if (type === "resetSavings") save({ totalSavedMB: 0 });
         else {
@@ -108,7 +121,7 @@
     },
     alarms: {
       getAll: async () => tabs.flatMap((tab, id) =>
-        eligible(tab) ? [{ name: `tab_freeze_${id}`, scheduledTime }] : []),
+        scheduledTime && eligible(tab) ? [{ name: `tab_freeze_${id}`, scheduledTime }] : []),
     },
     tabs: api({ query: async query => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab }))
       .filter(tab => !query.active || tab.active) }),
