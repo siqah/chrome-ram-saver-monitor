@@ -66,6 +66,7 @@
   }
   const eligible = tab => !tab.active && !tab.discarded && !isWhitelisted(tab.url, preferences.whitelist);
   let timer;
+  let scheduledTime;
   function freezeSamples() {
     const candidates = tabs.filter(eligible);
     for (const tab of candidates) tab.discarded = true;
@@ -75,7 +76,10 @@
   }
   function schedule() {
     window.clearTimeout(timer);
-    timer = window.setTimeout(freezeSamples, preferences.freezeDelay * 60000);
+    const delay = preferences.freezeDelay * 60000;
+    scheduledTime = Date.now() + delay;
+    timer = window.setTimeout(freezeSamples, delay);
+    listeners.dispatchEvent(new Event("onActivated"));
   }
   schedule();
   const preview = {
@@ -89,7 +93,6 @@
           if (type === "addDomain") next.add(domain);
           else if (type === "removeDomain") next.delete(domain);
           save({ whitelist: [...next] });
-          listeners.dispatchEvent(new Event("onActivated"));
         }
         return { ok: true };
       },
@@ -99,7 +102,8 @@
       onChanged: { addListener: fn => subscribers.add(fn) },
     },
     alarms: {
-      getAll: async () => tabs.flatMap((tab, id) => eligible(tab) ? [{ name: `tab_freeze_${id}` }] : []),
+      getAll: async () => tabs.flatMap((tab, id) =>
+        eligible(tab) ? [{ name: `tab_freeze_${id}`, scheduledTime }] : []),
     },
     tabs: api({ query: async query => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab }))
       .filter(tab => !query.active || tab.active) }),

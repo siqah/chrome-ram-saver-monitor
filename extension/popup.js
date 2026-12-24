@@ -2,7 +2,7 @@
 
 const $ = (selector) => document.querySelector(selector);
 const states = { focused: "Focused", using: "Using RAM", freed: "RAM Freed" };
-const badges = { ...states, timer: "Timer Active", protected: "Protected" };
+const badges = { ...states, timer: "Freeze in", protected: "Protected" };
 const statusLabel = $("#status");
 const delay = $("#delay");
 const automatic = $("#automatic");
@@ -16,7 +16,8 @@ const domainFeedback = $("#domain-feedback");
 let whitelist = DEFAULT_WHITELIST;
 let activeUrl = "";
 let tabs = [];
-let timers = new Set();
+let timers = new Map();
+let countdownTick;
 let filter = null;
 let frame = 0;
 const revisions = { tabs: 0, extensions: 0, preferences: 0, savings: 0 };
@@ -92,6 +93,22 @@ function tabAction(row, tab, label, type, icon) {
   row.append(button);
 }
 
+// Tick only the popup's visible list. Chrome owns the deadlines and may
+// deliver an alarm late; reaching 0:00 does not mean RAM has been freed.
+function updateCountdowns() {
+  clearTimeout(countdownTick);
+  if (!$("#tabs").open) return;
+  const now = Date.now();
+  let pending = false;
+  for (const label of document.querySelectorAll("#tabs .countdown")) {
+    const seconds = Math.max(0, Math.ceil((Number(label.dataset.deadline) - now) / 1000));
+    label.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    if (seconds) pending = true;
+  }
+  if (pending) countdownTick = setTimeout(updateCountdowns, 1000);
+}
+$("#tabs").addEventListener("toggle", updateCountdowns);
+
 function renderTabs() {
   const failed = failures.has("tabs");
   const protectedSite = isWhitelisted(activeUrl, whitelist);
@@ -120,11 +137,17 @@ function renderTabs() {
   const rows = visible.map(tab => {
     // Timed tabs still use RAM until Chrome confirms the discard.
     const state = stateOf(tab);
-    const timed = state === "using" && timers.has(`tab_freeze_${tab.id}`);
+    const deadline = timers.get(`tab_freeze_${tab.id}`);
+    const timed = state === "using" && Number.isFinite(deadline);
     const protectedTab = isWhitelisted(tab.url, whitelist);
     const badge = protectedTab ? "protected" : timed ? "timer" : state;
     const row = createRow(tab.title || "Untitled tab", tab.favIconUrl, badge);
-    if (protectedTab) {
+    if (badge === "timer") {
+      const countdown = document.createElement("span");
+      countdown.className = "countdown";
+      countdown.dataset.deadline = deadline;
+      row.querySelector(".badge").append(countdown);
+    } else if (protectedTab) {
       const label = row.querySelector(".badge");
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · RAM Freed");
@@ -139,6 +162,7 @@ function renderTabs() {
   const empty = filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
   const count = filter ? `${rows.length} / ${tabs.length}` : tabs.length;
   showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
+  updateCountdowns();
 }
 
 function renderExtensions(items) {
@@ -164,7 +188,7 @@ async function refresh(id) {
     failures.delete(id);
     if (isTabs) {
       activeUrl = active[0]?.url || "";
-      timers = new Set(alarms.map(alarm => alarm.name));
+      timers = new Map(alarms.map(alarm => [alarm.name, alarm.scheduledTime]));
       tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
       renderTabs();
     } else {
