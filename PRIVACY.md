@@ -42,8 +42,8 @@ tab, the browser may reload the website normally; the website's own privacy
 practices still apply.
 
 RAM Saver & Monitor's use of information received from browser APIs adheres
-to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data),
-including its Limited Use requirements.
+to the Chrome Web Store User Data Policy, including its Limited Use
+requirements. See the [Chrome Web Store User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
 
 ## Your controls and retention
 
