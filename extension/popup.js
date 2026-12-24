@@ -67,7 +67,6 @@ function showList(id, rows, emptyMessage, count = rows.length) {
     rows.push(message);
   }
   list.replaceChildren(...rows);
-  list.tabIndex = list.scrollHeight > list.clientHeight ? 0 : -1;
 }
 
 function renderTabs() {

@@ -173,11 +173,18 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
   font-size: 12px;
   text-align: center;
 }
-/* Share a five-row budget between lists within Chrome's 600px popup. */
-main { --rows: 5; }
-main:has(#feedback:not(:empty)) { --rows: 4; }
-main:has(#extensions[open]) #tabs ul { max-height: calc((var(--rows) - 2) * 31px); }
-main:has(#tabs[open]) #extensions ul { max-height: 62px; }
+/* Share the available rows between lists. On small HiDPI displays Chrome
+   can cap the toolbar popup below its usual 600 CSS pixels. */
+main { --rows: 5; --extension-rows: 2; --feedback-rows: 0; }
+main:has(#feedback:not(:empty)) { --feedback-rows: 1; }
+main:has(#extensions[open]) #tabs ul {
+  max-height: calc((var(--rows) - var(--extension-rows) - var(--feedback-rows)) * 31px);
+}
+main:has(#tabs[open]) #extensions ul { max-height: calc(var(--extension-rows) * 31px); }
+@media (min-resolution: 2dppx) and (max-height: 540px) {
+  main { --rows: 3; --extension-rows: 1; padding-bottom: 6px; }
+  header { height: 46px; }
+}
 details + details { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
 summary {
   height: 36px;
@@ -207,7 +214,7 @@ ul {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #494a5d transparent;
-  max-height: calc(var(--rows) * 31px);
+  max-height: calc((var(--rows) - var(--feedback-rows)) * 31px);
   border-radius: 5px;
 }
 li { gap: 10px; height: 31px; color: var(--muted); padding: 0 2px; }
