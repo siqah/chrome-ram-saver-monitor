@@ -1,5 +1,6 @@
 """Build and verify the local and Chrome Web Store ZIPs with standard Python."""
 import argparse
+from html import escape
 import json
 import re
 from io import BytesIO
@@ -66,6 +67,8 @@ def main():
     # trademark as part of the product name in the store listing.
     manifest["name"] = manifest["action"]["default_title"] = "RAM Saver & Monitor"
     files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
+    title = f"<title>{escape(manifest['name'])}</title>".encode()
+    files["popup.html"] = re.sub(b"<title>.*?</title>", title, files["popup.html"], count=1)
     build_zip(output / f"{base}-store.zip", files)
 
 
