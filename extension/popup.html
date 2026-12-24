@@ -29,17 +29,20 @@
   </svg>
   <main>
     <header>
-      <img src="icon48.png" alt="" width="32" height="32">
-      <h1>RAM Saver</h1>
+      <img src="icon48.png" alt="" width="28" height="28">
+      <div class="brand">
+        <h1>RAM Saver</h1>
+        <p>Unused tabs stay in the tab strip.</p>
+      </div>
       <span id="status" role="status">Loading</span>
       <a id="optimization" href="optimization.html" target="_blank" rel="noopener"
-        aria-label="Open optimization settings" title="Optimization settings">
+        aria-label="Open settings" title="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 7h4m4 0h10M3 17h10m4 0h4"/>
           <circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
         </svg>
       </a>
-      <button id="refresh" aria-label="Refresh monitor" title="Refresh monitor">
+      <button id="refresh" aria-label="Refresh" title="Refresh">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>
         </svg>
@@ -47,60 +50,58 @@
     </header>
 
     <section class="summary" aria-label="Tab overview">
-      <div class="savings" title="Cumulative estimate: 150 MB per successful discard">
-        <svg aria-hidden="true"><use href="#freed"/></svg>
-        <strong id="saved" aria-live="polite">–</strong>
-        <span>Est. RAM saved</span>
-        <button id="reset" title="Reset estimated RAM saved" disabled>Reset</button>
+      <div class="savings" title="Adds 150 MB for each tab this extension has slept">
+        <div>
+          <span>Estimated RAM freed</span>
+          <strong id="saved" aria-live="polite">–</strong>
+        </div>
+        <button id="reset" title="Reset the estimate" disabled>Reset</button>
       </div>
-      <div class="chart">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
+      <div class="chart" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="44"/>
           <circle class="focused" cx="50" cy="50" r="44" pathLength="100"/>
           <circle class="using" cx="50" cy="50" r="44" pathLength="100"/>
           <circle class="freed" cx="50" cy="50" r="44" pathLength="100"/>
         </svg>
         <strong id="total">–</strong>
-        <span>Open tabs</span>
+        <span>tabs</span>
       </div>
       <div class="legend" role="group" aria-label="Filter tabs by state">
-        <button class="focused" aria-pressed="false">Focused <b>–</b></button>
-        <button class="using" aria-pressed="false">Using RAM <b>–</b></button>
-        <button class="freed" aria-pressed="false">RAM Freed <b>–</b></button>
+        <button class="focused" aria-pressed="false">In front <b>–</b></button>
+        <button class="using" aria-pressed="false">Still loaded <b>–</b></button>
+        <button class="freed" aria-pressed="false">Sleeping <b>–</b></button>
       </div>
     </section>
 
-    <section class="controls" aria-label="Tab freezing">
+    <section class="controls" aria-label="Tab sleeping">
       <div class="automation">
-        <label><input id="automatic" type="checkbox" role="switch" disabled> Auto-freeze</label>
-        <select id="pause" aria-label="Pause automatic freezing" disabled>
+        <label><input id="automatic" type="checkbox" role="switch" disabled> Sleep unused tabs</label>
+        <select id="pause" aria-label="Pause automatic sleeping" disabled>
           <option value="0">Pause</option>
           <option value="15">15 min</option>
           <option value="30">30 min</option>
           <option value="60">60 min</option>
         </select>
         <button id="resume" hidden>Resume</button>
-        <select id="delay" aria-label="Freeze delay" disabled>
+        <select id="delay" aria-label="Sleep delay" disabled>
           <option value="1">1 min</option>
-          <option value="2" selected>2 mins</option>
-          <option value="5">5 mins</option>
-          <option value="10">10 mins</option>
+          <option value="2" selected>2 min</option>
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
           <option value="custom">Custom…</option>
         </select>
       </div>
-      <button id="freeze" title="Discard eligible tabs. They reload when reopened.">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 2v20M3.34 7l17.32 10m0-10L3.34 17M9 4l3 3 3-3m-6 16 3-3 3 3M4 10l4-1-1-4m10 14-1-4 4-1M4 14l4 1-1 4m10-14-1 4 4 1"/>
-        </svg>
-        <span>Freeze Background Tabs Now</span>
+      <button id="freeze" title="Sleep eligible background tabs. They reload when you open them.">
+        <span>Sleep background tabs</span>
       </button>
       <div class="protection">
         <button id="protect">
           <svg aria-hidden="true"><use href="#protected"/></svg>
-          <span>Whitelist Current Site</span>
+          <span>Keep this site loaded</span>
         </button>
-        <button id="manage" aria-haspopup="dialog" aria-controls="whitelist" title="Manage whitelist">
-          Manage <span id="domain-count" class="count">–</span>
+        <button id="manage" aria-haspopup="dialog" aria-controls="whitelist" title="Sites kept loaded">
+          Sites <span id="domain-count" class="count">–</span>
         </button>
       </div>
       <output id="feedback" role="status"></output>
@@ -108,10 +109,7 @@
 
     <details id="tabs" open>
       <summary>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M3 9h18M10 4v5"/>
-        </svg>
-        Tabs &amp; Memory State <span class="count">–</span>
+        Open tabs <span class="count">–</span>
         <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
       </summary>
       <button id="toggle-tab-tools" aria-expanded="false" aria-controls="tab-tools"
@@ -122,11 +120,11 @@
       </button>
       <div id="tab-tools" hidden>
         <input id="tab-search" type="search" aria-label="Search tabs by title or domain"
-          placeholder="Search by title or domain" autocomplete="off" spellcheck="false">
+          placeholder="Search title or site" autocomplete="off" spellcheck="false">
         <select id="tab-sort" aria-label="Sort tabs">
-          <option value="default">Default order</option>
-          <option value="inactivity">Longest idle</option>
-          <option value="status">By status</option>
+          <option value="default">Tab order</option>
+          <option value="inactivity">Idle longest</option>
+          <option value="status">By state</option>
           <option value="duplicates">Duplicates</option>
         </select>
       </div>
@@ -135,10 +133,7 @@
 
     <details id="extensions">
       <summary>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 6h4a3 3 0 1 1 6 0h4v4a3 3 0 1 1 0 6v4h-5a2.5 2.5 0 1 0-5 0H4v-5A2.5 2.5 0 1 0 4 10Z"/>
-        </svg>
-        Active Extensions <span class="count">–</span>
+        Enabled extensions <span class="count">–</span>
         <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
       </summary>
       <ul aria-label="Enabled extensions" tabindex="0"><li>Reading extensions…</li></ul>
@@ -146,7 +141,7 @@
   </main>
   <dialog id="custom-delay" aria-label="Custom delay">
     <form method="dialog">
-      <label for="minutes">Freeze after 1–120 minutes</label>
+      <label for="minutes">Sleep a tab after this many minutes</label>
       <input id="minutes" type="number" required min="1" max="120" autofocus>
       <button value="cancel" formnovalidate>Cancel</button>
       <button value="save">Save</button>
@@ -154,20 +149,19 @@
   </dialog>
   <dialog id="whitelist" aria-labelledby="whitelist-title">
     <div class="dialog-heading">
-      <svg aria-hidden="true"><use href="#protected"/></svg>
-      <h2 id="whitelist-title">Domain whitelist</h2>
-      <button id="close" aria-label="Close whitelist">
+      <h2 id="whitelist-title">Sites kept loaded</h2>
+      <button id="close" aria-label="Close site list">
         <svg aria-hidden="true"><use href="#cross"/></svg>
       </button>
     </div>
-    <p>Skip these domains and their subdomains when freezing tabs.</p>
+    <p>These sites and their subdomains stay loaded. Add a domain or paste a page address.</p>
     <form id="domain-form">
       <input id="domain" type="text" aria-label="Domain or URL" placeholder="example.com" autocomplete="off"
         spellcheck="false" autocapitalize="none" required autofocus>
       <button type="submit">Add</button>
     </form>
     <output id="domain-feedback" role="status"></output>
-    <ul id="domains" aria-label="Whitelisted domains"></ul>
+    <ul id="domains" aria-label="Sites kept loaded"></ul>
   </dialog>
   <template id="tag">
     <li>

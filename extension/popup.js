@@ -1,8 +1,8 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
-const states = { focused: "Focused", using: "Using RAM", freed: "RAM Freed" };
-const badges = { ...states, timer: "Freeze in", protected: "Protected" };
+const states = { focused: "In front", using: "Loaded", freed: "Sleeping" };
+const badges = { ...states, timer: "Sleeps in", protected: "Kept loaded" };
 const statusLabel = $("#status");
 const delay = $("#delay");
 const automatic = $("#automatic");
@@ -86,10 +86,10 @@ function tabAction(row, tab, label, type, icon) {
     try {
       const result = await chrome.runtime.sendMessage({ type, tabId: tab.id });
       if (!result || result.error) throw new Error("Tab unavailable");
-      feedback.textContent = result.restored ? "Tab restored." :
-        result.frozen ? "1 tab frozen." : "Tab no longer eligible.";
+      feedback.textContent = result.restored ? "Tab is awake again." :
+        result.frozen ? "That tab is sleeping." : "That tab can’t be slept right now.";
     } catch {
-      feedback.textContent = "Couldn’t update this tab.";
+      feedback.textContent = "Couldn’t update that tab.";
     } finally {
       refresh("tabs");
     }
@@ -117,8 +117,8 @@ function renderTabs() {
   const failed = failures.has("tabs");
   const protectedSite = isWhitelisted(activeUrl, whitelist);
   protect.disabled = protectedSite;
-  protect.querySelector("span").textContent = protectedSite ? "Site Protected" : "Whitelist Current Site";
-  protect.title = siteHostname(activeUrl) || "Select a website to protect";
+  protect.querySelector("span").textContent = protectedSite ? "This site stays loaded" : "Keep this site loaded";
+  protect.title = siteHostname(activeUrl) || "Open a website to keep it loaded";
   const counts = { focused: 0, using: 0, freed: 0 };
   for (const tab of tabs) counts[stateOf(tab)]++;
   $("#total").textContent = failed ? "–" : tabs.length;
@@ -189,18 +189,18 @@ function renderTabList() {
     } else if (badge === "protected") {
       const label = row.querySelector(".badge");
       label.title = `Protected · ${states[state]}`;
-      if (state === "freed") label.append(" · RAM Freed");
+      if (state === "freed") label.append(" · sleeping");
     }
-    if (state === "freed") tabAction(row, tab, "Restore tab", "restoreTab", $("#refresh svg"));
+    if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", $("#refresh svg"));
     if (state === "using" && badge !== "protected" && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
-      tabAction(row, tab, "Freeze tab", "freezeTab", $("#freeze svg"));
+      tabAction(row, tab, "Sleep tab", "freezeTab", $("#optimization svg"));
     }
     return row;
   });
   const duplicates = tabSort.value === "duplicates";
-  const empty = duplicates ? "No matching duplicate URLs." : query ? "No matching tabs. Try another title or domain."
-    : filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
+  const empty = duplicates ? "No duplicate pages in this list." : query ? "Nothing matches that search."
+    : filter ? "No tabs in this group. Click the group again to show all." : "No open tabs.";
   const count = filter || query || duplicates ? `${rows.length} / ${tabs.length}` : tabs.length;
   showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
   updateCountdowns();
@@ -249,7 +249,7 @@ async function refresh(id) {
     }
   }
   statusLabel.className = failures.size ? "error" : "live";
-  statusLabel.textContent = failures.size ? "Unavailable" : "Live";
+  statusLabel.textContent = failures.size ? "Can’t read" : "Ready";
 }
 
 function renderDomains() {
@@ -321,7 +321,7 @@ async function loadPreferences() {
   } catch {
     if (revision !== revisions.preferences) return;
     delay.disabled = true;
-    feedback.textContent = "Couldn’t load settings. Try refreshing.";
+    feedback.textContent = "Couldn’t load settings. Try the refresh button.";
   }
 }
 
@@ -343,15 +343,15 @@ $("#domain-form").addEventListener("submit", async event => {
   domainFeedback.textContent = "";
   const domain = domainFromInput(domainInput.value);
   if (!domain) {
-    domainFeedback.textContent = "Enter a valid domain or website URL.";
+    domainFeedback.textContent = "Enter a site name, like example.com.";
   } else if (whitelist.includes(domain)) {
-    domainFeedback.textContent = "That domain is already on the whitelist.";
+    domainFeedback.textContent = "That site is already on the list.";
   } else {
     try {
       await request("addDomain", domain);
       domainInput.value = "";
     } catch {
-      domainFeedback.textContent = "Couldn’t save that domain. Try again.";
+      domainFeedback.textContent = "Couldn’t save that site. Try again.";
     }
   }
   domainInput.focus();
@@ -363,13 +363,13 @@ protect.addEventListener("click", async () => {
     const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
     const domain = domainFromInput(siteHostname(current?.url));
     if (!domain) {
-      feedback.textContent = "Open an HTTP or HTTPS site to protect it.";
+      feedback.textContent = "Open a normal website first.";
       return;
     }
     await request("addDomain", domain);
-    feedback.textContent = "Site and subdomains protected.";
+    feedback.textContent = "This site and its subdomains will stay loaded.";
   } catch {
-    feedback.textContent = "Couldn’t protect this site. Try again.";
+    feedback.textContent = "Couldn’t keep this site loaded. Try again.";
   }
 });
 
@@ -380,7 +380,7 @@ reset.addEventListener("click", async () => {
     await request("resetSavings");
   } catch {
     reset.disabled = false;
-    feedback.textContent = "Couldn’t reset saved RAM. Try again.";
+    feedback.textContent = "Couldn’t reset the estimate. Try again.";
   }
 });
 
@@ -392,7 +392,7 @@ async function setAutomation(minutes = 0) {
       autoFreeze: automatic.checked, pauseUntil: minutes ? Date.now() + minutes * 60000 : 0,
     });
   } catch {
-    feedback.textContent = "Couldn’t save automation settings.";
+    feedback.textContent = "Couldn’t save that setting.";
   }
   await loadPreferences();
 }
@@ -422,17 +422,17 @@ $("#custom-delay").addEventListener("close", () => {
 
 freeze.addEventListener("click", async () => {
   freeze.disabled = true;
-  feedback.textContent = "Checking background tabs…";
+  feedback.textContent = "Looking for tabs that can sleep…";
   try {
     const { frozen, failed, savingsError, timersError } = await request("freezeNow");
-    if (savingsError && timersError) feedback.textContent = `${frozen} frozen. Savings and timers not updated.`;
-    else if (savingsError) feedback.textContent = `${frozen} frozen. Couldn’t save the estimate.`;
-    else if (timersError) feedback.textContent = `${frozen} frozen. Some timers couldn’t be set.`;
-    else if (failed) feedback.textContent = `${frozen} frozen. Chrome couldn’t discard ${failed}.`;
-    else if (frozen) feedback.textContent = `${frozen} ${frozen === 1 ? "tab" : "tabs"} frozen.`;
-    else feedback.textContent = "No eligible background tabs.";
+    if (savingsError && timersError) feedback.textContent = `${frozen} put to sleep. The estimate and timers didn’t update.`;
+    else if (savingsError) feedback.textContent = `${frozen} put to sleep. Couldn’t save the estimate.`;
+    else if (timersError) feedback.textContent = `${frozen} put to sleep. Some timers couldn’t be set.`;
+    else if (failed) feedback.textContent = `${frozen} put to sleep. Chrome couldn’t sleep ${failed}.`;
+    else if (frozen) feedback.textContent = frozen === 1 ? "1 tab is sleeping." : `${frozen} tabs are sleeping.`;
+    else feedback.textContent = "No background tabs can sleep right now.";
   } catch {
-    feedback.textContent = "Couldn’t freeze tabs. Try again.";
+    feedback.textContent = "Couldn’t sleep those tabs. Try again.";
   } finally {
     freeze.disabled = false;
     refresh("tabs");
@@ -466,7 +466,7 @@ tabSort.addEventListener("change", updateTabView);
 
 for (const [state, label] of Object.entries(states)) {
   const button = $(`.legend .${state}`);
-  button.title = `Toggle filter: ${label}`;
+  button.title = `Show only: ${label}`;
   button.addEventListener("click", () => {
     filter = filter === state ? null : state;
     $("#tabs").open = true;

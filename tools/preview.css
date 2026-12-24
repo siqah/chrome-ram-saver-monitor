@@ -2,22 +2,19 @@
   min-height: 100%;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(ellipse 580px 540px at 50% 42%, #28233e80, transparent),
-    #0c0d13;
+  background: #12110f;
 }
 body { margin: 24px auto; max-width: 100vw; }
 main {
-  border-radius: 20px;
-  box-shadow: 0 0 0 1px #373745, 0 20px 65px #0007;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #3a362f, 0 16px 40px #0006;
   overflow: hidden;
 }
 footer {
-  margin-top: 18px;
-  color: #89899e;
+  margin-top: 16px;
+  color: #8d867c;
   text-align: center;
-  font-size: 11px;
-  letter-spacing: .3px;
+  font-size: 12px;
 }
 @media (max-width: 380px) {
   body { margin: 0; }

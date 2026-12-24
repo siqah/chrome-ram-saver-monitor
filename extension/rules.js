@@ -7,16 +7,16 @@
   card.className = "card";
   card.id = "rules";
   card.innerHTML = `
-    <h2>Automatic freezing</h2>
-    <div class="profiles" role="group" aria-label="Performance profiles"></div>
-    <p>Only run automatic discards when this many tabs are open across all windows. Manual controls stay available.</p>
+    <h2>Automatic sleeping</h2>
+    <div class="profiles" role="group" aria-label="Presets"></div>
+    <p>Only sleep tabs on a timer when at least this many tabs are open. The buttons in the popup still work.</p>
     <form id="limits">
       <label>Minimum tabs <input name="minimum" type="number" min="1" max="5000" required></label>
       <label>Delay (minutes) <input name="minutes" type="number" min="1" max="120" required></label>
       <button>Save</button>
     </form>
     <h3>Site delays</h3>
-    <p>The closest matching domain wins. Whitelisted sites are always skipped.</p>
+    <p>A more specific site wins. Sites you chose to keep loaded are never slept.</p>
     <form id="site-delay">
       <input name="site" aria-label="Domain" placeholder="example.com" required>
       <input name="minutes" aria-label="Minutes" type="number" min="1" max="120" placeholder="Min" required>
