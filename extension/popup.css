@@ -414,6 +414,16 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
     --sand: #8a6420;
     --sea: #1f6f68;
   }
+  :root:not([data-theme="dark"]) #delay,
+  :root:not([data-theme="dark"]) #pause,
+  :root:not([data-theme="dark"]) #resume,
+  :root:not([data-theme="dark"]) #tab-tools input,
+  :root:not([data-theme="dark"]) #tab-tools select,
+  :root:not([data-theme="dark"]) #domain,
+  :root:not([data-theme="dark"]) #minutes,
+  :root:not([data-theme="dark"]) #custom-delay button { background: #fff; }
+  :root:not([data-theme="dark"]) .chart svg { stroke: #e4dcd0; }
+  :root:not([data-theme="dark"]) #domains li { background: #efe8dc; }
 }
 
 @media (max-width: 320px) {
