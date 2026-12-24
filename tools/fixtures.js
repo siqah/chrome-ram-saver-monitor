@@ -17,7 +17,7 @@
         <path fill="#15161e" d="M9 24v-3q-4 1-5-2l-2-2q2 0 3 1 1 2 4 1l1-2q-6-1-6-6 0-2 2-4L6 4l4 1h4l4-1v3q2 2 2 4 0 5-6 6l1 2v5Z"/>`),
     },
     {
-      title: "Design System – Figma",
+      title: "Design System – Figma", pinned: true,
       favIconUrl: svg(`<path fill="#f24e1e" d="M12 0H8a4 4 0 1 0 0 8h4Z"/>
         <path fill="#ff7262" d="M12 0h4a4 4 0 1 1 0 8h-4Z"/>
         <path fill="#a259ff" d="M12 8H8a4 4 0 1 0 0 8h4Z"/>
@@ -48,9 +48,35 @@
   const api = methods => new Proxy(methods, {
     get: (target, key) => target[key] ?? { addListener: fn => listeners.addEventListener(key, fn) },
   });
+  // Simulate a one-shot alarm in the sample page only. The actual MV3
+  // worker always uses chrome.alarms, including when its popup is closed.
+  const eligible = tab => !tab.active && !tab.discarded && !tab.pinned;
+  const delay = () => Number(localStorage.getItem("previewDelay")) || 2;
+  let timer;
+  function freezeSamples() {
+    const candidates = tabs.filter(eligible);
+    for (const tab of candidates) tab.discarded = true;
+    listeners.dispatchEvent(new Event("onActivated"));
+    return { frozen: candidates.length, failed: 0 };
+  }
+  function schedule() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(freezeSamples, delay() * 60000);
+  }
+  schedule();
   const preview = {
-    runtime: { id: "monitor" },
-    tabs: api({ query: async () => tabs.map(tab => ({ active: false, discarded: false, ...tab })) }),
+    runtime: api({ id: "monitor", sendMessage: async () => freezeSamples() }),
+    storage: api({ local: {
+      get: async () => ({ freezeDelay: delay() }),
+      set: async ({ freezeDelay }) => {
+        localStorage.setItem("previewDelay", freezeDelay);
+        schedule();
+      },
+    } }),
+    alarms: {
+      getAll: async () => tabs.flatMap((tab, id) => eligible(tab) ? [{ name: `tab_freeze_${id}` }] : []),
+    },
+    tabs: api({ query: async () => tabs.map((tab, id) => ({ id, active: false, discarded: false, ...tab })) }),
     management: api({ getAll: async () => structuredClone(extensions) }),
   };
   // A normal web page cannot query Chrome's private extension APIs.

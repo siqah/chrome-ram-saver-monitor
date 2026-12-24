@@ -3,7 +3,11 @@
 const $ = (selector) => document.querySelector(selector);
 const states = { focused: "Focused", using: "Using RAM", freed: "RAM Freed" };
 const statusLabel = $("#status");
+const delay = $("#delay");
+const freeze = $("#freeze");
+const feedback = $("#feedback");
 let tabs = [];
+let timers = new Set();
 let filter = null;
 let frame = 0;
 const revisions = { tabs: 0, extensions: 0 };
@@ -38,7 +42,7 @@ function createRow(name, iconUrl, state) {
   if (state) {
     badge.classList.add(state);
     badge.querySelector("use").setAttribute("href", `#${state}`);
-    badge.append(states[state]);
+    badge.append(state === "timer" ? "Timer Active" : states[state]);
   } else {
     badge.classList.add("enabled");
     badge.textContent = "Enabled";
@@ -79,7 +83,12 @@ function renderTabs() {
   }
 
   const visible = tabs.filter(tab => !filter || stateOf(tab) === filter);
-  const rows = visible.map(tab => createRow(tab.title || "Untitled tab", tab.favIconUrl, stateOf(tab)));
+  const rows = visible.map(tab => {
+    // Timed tabs still use RAM until Chrome confirms the discard.
+    const state = stateOf(tab);
+    const timed = state === "using" && timers.has(`tab_freeze_${tab.id}`);
+    return createRow(tab.title || "Untitled tab", tab.favIconUrl, timed ? "timer" : state);
+  });
   const empty = filter ? "No matching tabs. Select the filter again to clear." : "No open tabs.";
   const count = filter ? `${rows.length} / ${tabs.length}` : tabs.length;
   showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
@@ -101,10 +110,13 @@ async function refresh(id) {
   const revision = ++revisions[id];
   const isTabs = id === "tabs";
   try {
-    const items = await (isTabs ? chrome.tabs.query({}) : chrome.management.getAll());
+    const [items, alarms] = await Promise.all(isTabs
+      ? [chrome.tabs.query({}), chrome.alarms.getAll()]
+      : [chrome.management.getAll()]);
     if (revision !== revisions[id]) return;
     failures.delete(id);
     if (isTabs) {
+      timers = new Set(alarms.map(alarm => alarm.name));
       tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
       renderTabs();
     } else {
@@ -124,7 +136,50 @@ async function refresh(id) {
   statusLabel.textContent = failures.size ? "Unavailable" : "Live";
 }
 
+async function loadDelay() {
+  try {
+    const { freezeDelay } = await chrome.storage.local.get("freezeDelay");
+    delay.value = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
+    delay.disabled = false;
+  } catch {
+    delay.disabled = true;
+    feedback.textContent = "Couldn’t load the delay. Try refreshing.";
+  }
+}
+
+delay.addEventListener("change", async () => {
+  delay.disabled = true;
+  feedback.textContent = "";
+  try {
+    await chrome.storage.local.set({ freezeDelay: Number(delay.value) });
+    delay.disabled = false;
+  } catch {
+    feedback.textContent = "Couldn’t save the delay. Try again.";
+    await loadDelay();
+  }
+});
+
+freeze.addEventListener("click", async () => {
+  freeze.disabled = true;
+  feedback.textContent = "Checking background tabs…";
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "freezeNow" });
+    if (!result || result.error) throw new Error("Freeze request failed");
+    const { frozen, failed } = result;
+    if (failed) feedback.textContent = `${frozen} frozen. Chrome couldn’t discard ${failed}.`;
+    else if (frozen) feedback.textContent = `${frozen} ${frozen === 1 ? "tab" : "tabs"} frozen.`;
+    else feedback.textContent = "No eligible background tabs.";
+  } catch {
+    feedback.textContent = "Couldn’t freeze tabs. Try again.";
+  } finally {
+    freeze.disabled = false;
+    refresh("tabs");
+  }
+});
+
 function refreshAll() {
+  feedback.textContent = "";
+  loadDelay();
   refresh("tabs");
   refresh("extensions");
 }
@@ -160,6 +215,12 @@ for (const event of ["onCreated", "onRemoved", "onActivated", "onMoved", "onAtta
 }
 chrome.tabs.onUpdated.addListener((_id, changes) => {
   if (["title", "discarded", "favIconUrl", "url"].some(key => key in changes)) scheduleTabs();
+});
+chrome.runtime.onMessage.addListener(message => {
+  if (message?.type === "timersChanged") scheduleTabs();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.freezeDelay) loadDelay();
 });
 for (const event of ["onInstalled", "onUninstalled", "onEnabled", "onDisabled"]) {
   chrome.management[event].addListener(() => refresh("extensions"));

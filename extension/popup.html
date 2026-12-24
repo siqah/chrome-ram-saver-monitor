@@ -14,6 +14,9 @@
       <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="using" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="timer" viewBox="0 0 24 24">
+      <circle cx="12" cy="13.5" r="8.5"/><path d="M12 9v5l3 1M9 2h6M12 2v3m6 2 2-2"/>
+    </symbol>
     <symbol id="freed" viewBox="0 0 24 24">
       <path d="M20 3c-4 4-9 1-14 6a7 7 0 0 0 10 10c5-5 4-12 4-16ZM3 22l11-11"/>
     </symbol>
@@ -46,6 +49,26 @@
         <button class="using" aria-pressed="false">Using RAM <b>–</b></button>
         <button class="freed" aria-pressed="false">RAM Freed <b>–</b></button>
       </div>
+    </section>
+
+    <section class="controls" aria-label="Tab freezing">
+      <label for="delay">
+        <svg aria-hidden="true"><use href="#timer"/></svg>
+        Auto-freeze after
+        <select id="delay" disabled>
+          <option value="1">1 min</option>
+          <option value="2" selected>2 mins</option>
+          <option value="5">5 mins</option>
+          <option value="10">10 mins</option>
+        </select>
+      </label>
+      <button id="freeze" title="Discard eligible tabs. They reload when reopened.">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2v20M3.34 7l17.32 10m0-10L3.34 17M9 4l3 3 3-3m-6 16 3-3 3 3M4 10l4-1-1-4m10 14-1-4 4-1M4 14l4 1-1 4m10-14-1 4 4 1"/>
+        </svg>
+        <span>Freeze Background Tabs Now</span>
+      </button>
+      <output id="feedback" role="status"></output>
     </section>
 
     <details id="tabs" open>
