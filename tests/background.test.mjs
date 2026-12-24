@@ -447,6 +447,26 @@ test("sleeping tabs posts a notification and a skipped freeze does not", async (
   assert.equal(b.chrome.notifications.sent.length, 2);
 });
 
+test("shared settings travel to sync and a remote change updates this device", async () => {
+  const synced = { freezeDelay: 9, whitelist: ["news.example"] };
+  const b = browser({ id: 1, url: "https://news.example/a" }, { id: 2, url: "https://other.example" });
+  b.chrome.storage.sync = {
+    get: async () => structuredClone(synced),
+    set: async values => Object.assign(synced, structuredClone(values)),
+  };
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.settings.freezeDelay, 9);
+  assert.deepEqual(b.settings.whitelist, ["news.example"]);
+  assert.equal(b.alarms.has("tab_freeze_1"), false);
+  assert.ok(b.alarms.has("tab_freeze_2"));
+  synced.freezeDelay = 1;
+  await b.chrome.storage.onChanged.emit({ freezeDelay: { newValue: 1 } }, "sync");
+  assert.equal(b.settings.freezeDelay, 1);
+  assert.equal(Math.floor(b.alarms.get("tab_freeze_2").scheduledTime / 60000), 1);
+  await b.chrome.storage.local.set({ minTabs: 4 });
+  assert.equal(synced.minTabs, 4);
+});
+
 test("a rejected timer write does not erase successful discards or block other timers", async () => {
   const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
   const discard = b.chrome.tabs.discard;

@@ -3,6 +3,8 @@
 importScripts("domains.js");
 
 const PREFIX = "tab_freeze_";
+const SYNC_KEYS = ["freezeDelay", "whitelist", "domainDelays", "minTabs", "autoFreeze"];
+const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const alarmName = id => `${PREFIX}${id}`;
 const SAVED_MB_PER_TAB = 150;
 const RESUME = "resume_automation";
@@ -38,7 +40,32 @@ function delayFor(tab, { domainDelays, delayInMinutes }) {
   return delayInMinutes;
 }
 
+async function pullSync() {
+  if (!chrome.storage.sync) return;
+  const [synced, local] = await Promise.all([
+    chrome.storage.sync.get(SYNC_KEYS),
+    chrome.storage.local.get(SYNC_KEYS),
+  ]);
+  const incoming = {};
+  const outgoing = {};
+  for (const key of SYNC_KEYS) {
+    if (synced[key] !== undefined && !sameValue(synced[key], local[key])) incoming[key] = synced[key];
+    else if (local[key] !== undefined && synced[key] === undefined) outgoing[key] = local[key];
+  }
+  if (Object.keys(incoming).length) {
+    applyingSync = true;
+    try { await chrome.storage.local.set(incoming); }
+    finally { applyingSync = false; }
+  }
+  if (Object.keys(outgoing).length) {
+    try { await chrome.storage.sync.set(outgoing); } catch { /* Sync can be over quota. */ }
+  }
+}
+
+let applyingSync = false;
+
 async function initialize() {
+  await pullSync();
   const stored = await chrome.storage.local.get(["whitelist", "totalSavedMB"]);
   const defaults = {};
   if (stored.whitelist === undefined) defaults.whitelist = DEFAULT_WHITELIST;
@@ -264,7 +291,28 @@ if (chrome.contextMenus?.onClicked) {
   });
 }
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync") {
+    const incoming = {};
+    for (const key of SYNC_KEYS) if (key in changes) incoming[key] = changes[key].newValue;
+    if (Object.keys(incoming).length) {
+      enqueue(async () => {
+        applyingSync = true;
+        try { await chrome.storage.local.set(incoming); }
+        finally { applyingSync = false; }
+      });
+    }
+    return;
+  }
   if (area !== "local") return;
+  if (!applyingSync) {
+    const outgoing = {};
+    for (const key of SYNC_KEYS) if (key in changes && changes[key].newValue !== undefined) outgoing[key] = changes[key].newValue;
+    if (Object.keys(outgoing).length && chrome.storage.sync) {
+      enqueue(async () => {
+        try { await chrome.storage.sync.set(outgoing); } catch { /* Keep the local copy. */ }
+      });
+    }
+  }
   const restart = Boolean(changes.freezeDelay || changes.domainDelays);
   if (restart || changes.whitelist || changes.autoFreeze || changes.pauseUntil || changes.minTabs) {
     enqueue(() => syncAll(restart));
