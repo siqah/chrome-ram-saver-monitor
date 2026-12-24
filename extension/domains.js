@@ -4,14 +4,18 @@ const DEFAULT_WHITELIST = ["localhost", "127.0.0.1"];
 
 // Both the popup and worker use the browser's URL parser for case, ports,
 // internationalized names and IPv6. Never match paths or query strings.
-function siteHostname(url) {
+function parseUrl(url) {
   try {
-    const parsed = new URL(url);
-    if (!["http:", "https:"].includes(parsed.protocol)) return "";
-    return parsed.hostname.toLowerCase().replace(/\.$/, "");
+    return new URL(url);
   } catch {
-    return "";
+    return null;
   }
+}
+
+function siteHostname(url) {
+  const parsed = url instanceof URL ? url : parseUrl(url);
+  if (!parsed || !["http:", "https:"].includes(parsed.protocol)) return "";
+  return parsed.hostname.toLowerCase().replace(/\.$/, "");
 }
 
 function domainFromInput(value) {

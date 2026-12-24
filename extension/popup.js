@@ -18,7 +18,7 @@ let tabs = [];
 let timers = new Set();
 let filter = null;
 let frame = 0;
-const revisions = { tabs: 0, extensions: 0, preferences: 0 };
+const revisions = { tabs: 0, extensions: 0, preferences: 0, savings: 0 };
 const failures = new Set();
 
 function stateOf(tab) {
@@ -186,21 +186,27 @@ function renderDomains() {
 }
 
 function renderSavings(total) {
+  if (!Number.isSafeInteger(total) || total < 0) total = 0;
   $("#saved").textContent = total >= 1024 ? `${(total / 1024).toFixed(2)} GB` : `${total} MB`;
   reset.disabled = total === 0;
 }
 
 async function loadPreferences() {
   const revision = ++revisions.preferences;
+  const savingsRevision = revisions.savings;
   try {
     const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB"]);
     if (revision !== revisions.preferences) return;
-    const { freezeDelay, totalSavedMB = 0 } = prefs;
+    const { freezeDelay, totalSavedMB, whitelist: domains = DEFAULT_WHITELIST } = prefs;
+    if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
+      throw new Error("Cannot read the domain whitelist");
+    }
     delay.value = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
     delay.disabled = false;
-    whitelist = prefs.whitelist ?? DEFAULT_WHITELIST;
+    whitelist = domains;
     renderDomains();
-    renderSavings(totalSavedMB);
+    // An alarm or reset can update the counter while this read is in flight.
+    if (savingsRevision === revisions.savings) renderSavings(totalSavedMB);
     if (tabs.length) renderTabs();
   } catch {
     if (revision !== revisions.preferences) return;
@@ -284,8 +290,11 @@ freeze.addEventListener("click", async () => {
   freeze.disabled = true;
   feedback.textContent = "Checking background tabs…";
   try {
-    const { frozen, failed } = await request("freezeNow");
-    if (failed) feedback.textContent = `${frozen} frozen. Chrome couldn’t discard ${failed}.`;
+    const { frozen, failed, savingsError, timersError } = await request("freezeNow");
+    if (savingsError && timersError) feedback.textContent = `${frozen} frozen. Savings and timers not updated.`;
+    else if (savingsError) feedback.textContent = `${frozen} frozen. Couldn’t save the estimate.`;
+    else if (timersError) feedback.textContent = `${frozen} frozen. Some timers couldn’t be set.`;
+    else if (failed) feedback.textContent = `${frozen} frozen. Chrome couldn’t discard ${failed}.`;
     else if (frozen) feedback.textContent = `${frozen} ${frozen === 1 ? "tab" : "tabs"} frozen.`;
     else feedback.textContent = "No eligible background tabs.";
   } catch {
@@ -340,8 +349,11 @@ chrome.runtime.onMessage.addListener(message => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.totalSavedMB) {
+    revisions.savings++;
+    renderSavings(changes.totalSavedMB.newValue);
+  }
   if (changes.freezeDelay || changes.whitelist) loadPreferences();
-  else if (changes.totalSavedMB) renderSavings(changes.totalSavedMB.newValue ?? 0);
 });
 for (const event of ["onInstalled", "onUninstalled", "onEnabled", "onDisabled"]) {
   chrome.management[event].addListener(() => refresh("extensions"));

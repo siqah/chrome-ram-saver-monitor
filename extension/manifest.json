@@ -2,8 +2,12 @@
   "manifest_version": 3,
   "name": "Chrome RAM Saver & Monitor",
   "version": "1.0.0",
+  "minimum_chrome_version": "111",
   "description": "Monitor tabs and enabled extensions, then free memory by discarding inactive background tabs on a timer or on demand.",
   "permissions": ["tabs", "management", "alarms", "storage"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data: chrome-extension: chrome://extension-icon; base-uri 'none'; form-action 'none'"
+  },
   "background": {
     "service_worker": "background.js"
   },

@@ -7,15 +7,20 @@ const alarmName = id => `${PREFIX}${id}`;
 const SAVED_MB_PER_TAB = 150;
 
 function eligible(tab, whitelist) {
-  return tab && Number.isInteger(tab.id) && tab.id >= 0 &&
-    !tab.active && !tab.discarded && !tab.pinned && !tab.audible &&
-    tab.autoDiscardable !== false && !tab.pendingUrl &&
-    /^(https?|file):\/\//i.test(tab.url) && !isWhitelisted(tab.url, whitelist);
+  if (!tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.active || tab.discarded ||
+      tab.pinned || tab.audible || tab.autoDiscardable === false || tab.pendingUrl) return false;
+  // A malformed URL is not evidence that a tab is safe to discard.
+  const url = parseUrl(tab.url);
+  return url !== null && ["http:", "https:", "file:"].includes(url.protocol) &&
+    !isWhitelisted(url, whitelist);
 }
 
 async function settings() {
   const { freezeDelay, whitelist = DEFAULT_WHITELIST } =
     await chrome.storage.local.get(["freezeDelay", "whitelist"]);
+  if (!Array.isArray(whitelist) || !whitelist.every(domain => typeof domain === "string")) {
+    throw new Error("Cannot verify the domain whitelist");
+  }
   const delayInMinutes = [1, 2, 5, 10].includes(freezeDelay) ? freezeDelay : 2;
   return { delayInMinutes, whitelist };
 }
@@ -34,7 +39,7 @@ async function initialize() {
 let pending = Promise.resolve();
 function enqueue(task) {
   const job = pending.then(task);
-  pending = job.catch(error => console.warn("Tab freeze operation failed:", error.message));
+  pending = job.catch(() => console.warn("Tab freeze operation failed."));
   return job;
 }
 
@@ -64,8 +69,15 @@ async function syncAll(restart = false) {
     else if (!restart) wanted.delete(name);
   }
   await Promise.all(obsolete);
-  await Promise.all([...wanted].map(name => chrome.alarms.create(name, { delayInMinutes })));
+  // Don't start another queued operation while some timer writes are still
+  // in flight, even if Chrome rejects one (for example at its alarm limit).
+  const created = await Promise.allSettled(
+    [...wanted].map(name => chrome.alarms.create(name, { delayInMinutes }))
+  );
   notifyPopup();
+  if (created.some(result => result.status === "rejected")) {
+    throw new Error("Some tab timers could not be created");
+  }
 }
 
 async function syncTab(id) {
@@ -86,14 +98,16 @@ async function discardIfEligible(id, whitelist) {
     const result = await chrome.tabs.discard(id);
     return result?.discarded ? "frozen" : "failed";
   } catch {
-    return "failed"; // Chrome may refuse a discard or the tab may have closed.
+    // A tab closed between get() and discard() is not a failed live tab.
+    return await getTab(id) ? "failed" : "skipped";
   }
 }
 
 async function recordSavings(count) {
   if (!count) return;
-  const { totalSavedMB = 0 } = await chrome.storage.local.get("totalSavedMB");
-  await chrome.storage.local.set({ totalSavedMB: totalSavedMB + count * SAVED_MB_PER_TAB });
+  const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
+  const previous = Number.isSafeInteger(totalSavedMB) && totalSavedMB >= 0 ? totalSavedMB : 0;
+  await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB });
 }
 
 async function freezeNow() {
@@ -101,9 +115,13 @@ async function freezeNow() {
   const candidates = tabs.filter(tab => eligible(tab, whitelist));
   const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id, whitelist)));
   const frozen = results.filter(result => result === "frozen").length;
-  await recordSavings(frozen);
-  await syncAll();
-  return { frozen, failed: results.filter(result => result === "failed").length };
+  // Neither bookkeeping failure should hide confirmed discards or prevent
+  // the other operation (e.g. restoring timers after a storage write fails).
+  const [savings, timers] = await Promise.allSettled([recordSavings(frozen), syncAll()]);
+  return {
+    frozen, failed: results.filter(result => result === "failed").length,
+    savingsError: savings.status === "rejected", timersError: timers.status === "rejected",
+  };
 }
 
 async function editWhitelist(message) {
@@ -151,9 +169,12 @@ chrome.alarms.onAlarm.addListener(alarm => {
     const id = Number(match[1]);
     const { whitelist } = await settings();
     const result = await discardIfEligible(id, whitelist);
-    if (result === "frozen") await recordSavings(1);
-    if (result === "failed") await syncTab(id);
-    notifyPopup();
+    try {
+      if (result === "frozen") await recordSavings(1);
+      if (result === "failed") await syncTab(id);
+    } finally {
+      notifyPopup();
+    }
   });
 });
 

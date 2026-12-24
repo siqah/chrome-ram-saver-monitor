@@ -98,7 +98,8 @@ function browser(...initialTabs) {
 const excluded = [
   { active: true }, { discarded: true }, { audible: true }, { pinned: true },
   { autoDiscardable: false }, { pendingUrl: "chrome://settings" },
-  ...["chrome://settings", "chrome-extension://abc/page", "edge://flags", "about:blank", ""]
+  ...["chrome://settings", "chrome-extension://abc/page", "edge://flags", "about:blank",
+    "", "https://", "https://bad host/", "http://[::1", "http://example.org:65536"]
     .map(url => ({ url })),
 ];
 
@@ -259,4 +260,65 @@ test("overlapping alarm and bulk requests count only successes; reset is seriali
   await Promise.all([b.freeze(), b.send("resetSavings")]);
   assert.equal(b.settings.totalSavedMB, 0);
   assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
+});
+
+test("a tab closing during discard is skipped in both paths and never retried", async () => {
+  const b = browser({ id: 1 }, { id: 2 });
+  await b.chrome.runtime.onInstalled.emit();
+  b.chrome.tabs.discard = async id => {
+    b.tabs.delete(id);
+    throw new Error("No tab with id");
+  };
+  await b.fire(1);
+  const result = await b.freeze();
+  assert.deepEqual([result.frozen, result.failed], [0, 0]);
+  assert.equal(b.settings.totalSavedMB, 0);
+  assert.equal(b.alarms.size, 0);
+});
+
+test("a refused alarm discard retries only while eligible, without counting the attempt", async () => {
+  const b = browser({ id: 1 });
+  await b.chrome.runtime.onStartup.emit();
+  const discard = b.chrome.tabs.discard;
+  b.chrome.tabs.discard = async () => { throw new Error("Cannot discard"); };
+  await b.fire(1);
+  assert.ok(b.alarms.has("tab_freeze_1"));
+  assert.equal(b.settings.totalSavedMB, 0);
+  b.chrome.tabs.discard = discard;
+  await b.fire(1);
+  assert.equal(b.settings.totalSavedMB, 150);
+  assert.equal(b.alarms.size, 0);
+});
+
+test("a storage write failure preserves the freeze result, cleans alarms and allows later requests", async () => {
+  const b = browser({ id: 1 }, { id: 2 });
+  await b.chrome.runtime.onStartup.emit();
+  const set = b.chrome.storage.local.set;
+  b.chrome.storage.local.set = async () => { throw new Error("Storage full"); };
+  const result = await b.freeze();
+  assert.equal(result.frozen, 2);
+  assert.equal(result.savingsError, true);
+  assert.equal(result.timersError, false);
+  assert.equal(b.alarms.size, 0);
+  b.chrome.storage.local.set = set;
+  b.tabs.get(1).discarded = false;
+  await b.freeze();
+  assert.equal(b.settings.totalSavedMB, 150);
+});
+
+test("a rejected timer write does not erase successful discards or block other timers", async () => {
+  const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
+  const discard = b.chrome.tabs.discard;
+  b.chrome.tabs.discard = async id => id === 1 ? discard(id) : undefined;
+  const create = b.chrome.alarms.create;
+  b.chrome.alarms.create = async (name, options) => {
+    if (name === "tab_freeze_2") throw new Error("Alarm unavailable");
+    await create(name, options);
+  };
+  const result = await b.freeze();
+  assert.equal(result.frozen, 1);
+  assert.equal(result.failed, 2);
+  assert.equal(result.timersError, true);
+  assert.equal(b.settings.totalSavedMB, 150);
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_3"]);
 });
