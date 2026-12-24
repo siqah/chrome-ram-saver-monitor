@@ -53,8 +53,16 @@ h1 { margin: 0 auto 0 0; font-size: 19px; letter-spacing: -.6px; font-weight: 68
 #status.live { color: var(--green); }
 #status.live::before { box-shadow: 0 0 8px #51deb06b; }
 #status.error { color: #ffad90; }
-#refresh { display: grid; place-items: center; width: 30px; height: 30px; color: #bcbece; }
-#refresh:hover { color: white; }
+#optimization, #refresh {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: #bcbece;
+}
+#optimization { margin-right: -6px; }
+#optimization:hover, #refresh:hover { color: white; background: #ffffff0b; }
 @media (prefers-reduced-motion: no-preference) {
   #refresh.spinning svg { animation: spin .48s ease-out; }
   @keyframes spin { to { transform: rotate(360deg); } }

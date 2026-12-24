@@ -244,3 +244,5 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   enqueue(task).then(respond, () => respond({ error: true }));
   return true; // Keep the response channel open while the operation completes.
 });
+
+if (chrome.permissions) importScripts("memory.js");

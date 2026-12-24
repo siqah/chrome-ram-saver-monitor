@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimization · RAM Saver</title>
+  <link rel="icon" href="icon48.png">
+  <link rel="stylesheet" href="pages.css">
+  <script src="optimization.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><img src="icon48.png" alt="" width="32" height="32"> RAM Saver</div>
+      <h1>Optimization</h1>
+    </header>
+    <section class="card" aria-labelledby="memory-title">
+      <div class="setting">
+        <h2 id="memory-title"><label for="memory-monitor">System RAM monitor</label></h2>
+        <input id="memory-monitor" type="checkbox" role="switch" aria-describedby="memory-help" disabled>
+      </div>
+      <p id="memory-help">Allow access to your device’s total and available RAM. Readings cover all apps and stay on this device.</p>
+      <p id="memory-status" role="status">Checking access…</p>
+      <div id="memory-reading" hidden>
+        <div class="usage"><strong id="memory-percent"></strong> in use</div>
+        <meter id="memory-meter" min="0" max="100" aria-label="System RAM in use"></meter>
+        <dl>
+          <div><dt>Used</dt><dd id="memory-used"></dd></div>
+          <div><dt>Available</dt><dd id="memory-free"></dd></div>
+          <div><dt>Total</dt><dd id="memory-total"></dd></div>
+        </dl>
+      </div>
+      <output id="memory-error" role="status"></output>
+    </section>
+  </main>
+</body>
+</html>
