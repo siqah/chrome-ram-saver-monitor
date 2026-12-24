@@ -2,7 +2,7 @@
 
 const $ = (selector) => document.querySelector(selector);
 const states = { focused: "In front", using: "Loaded", freed: "Sleeping" };
-const badges = { ...states, timer: "Sleeps in", protected: "Kept loaded" };
+const badges = { ...states, timer: "Sleeps in", protected: "Kept loaded", grouped: "In a group" };
 const statusLabel = $("#status");
 const delay = $("#delay");
 const automatic = $("#automatic");
@@ -182,7 +182,8 @@ function visibleTabs(query) {
     const deadline = timers.get(`tab_freeze_${tab.id}`);
     const timed = state === "using" && Number.isFinite(deadline);
     const protectedTab = isWhitelisted(tab.url, whitelist);
-    const badge = protectedTab ? "protected" : timed ? "timer" : state;
+    const grouped = Number.isInteger(tab.groupId) && tab.groupId !== -1;
+    const badge = protectedTab ? "protected" : grouped ? "grouped" : timed ? "timer" : state;
     return { tab, state, deadline, badge };
   });
 
@@ -193,7 +194,7 @@ function visibleTabs(query) {
     visible.sort(({ tab: a }, { tab: b }) => Number(a.active) - Number(b.active)
       || (a.lastAccessed ?? Number.MAX_SAFE_INTEGER) - (b.lastAccessed ?? Number.MAX_SAFE_INTEGER));
   } else if (tabSort.value === "status") {
-    const rank = { focused: 0, using: 1, timer: 2, freed: 3, protected: 4 };
+    const rank = { focused: 0, using: 1, timer: 2, freed: 3, grouped: 4, protected: 5 };
     visible.sort((a, b) => rank[a.badge] - rank[b.badge]);
   }
   return visible;
@@ -215,7 +216,7 @@ function renderTabList() {
       if (state === "freed") label.append(" · sleeping");
     }
     if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", $("#refresh svg"));
-    if (state === "using" && badge !== "protected" && !tab.pinned && !tab.audible &&
+    if (state === "using" && badge !== "protected" && badge !== "grouped" && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
       tabAction(row, tab, "Sleep tab", "freezeTab", $("#optimization svg"));
     }
@@ -565,7 +566,7 @@ for (const event of ["onCreated", "onRemoved", "onActivated", "onMoved", "onAtta
   chrome.tabs[event].addListener(scheduleTabs);
 }
 chrome.tabs.onUpdated.addListener((_id, changes) => {
-  if (["title", "discarded", "favIconUrl", "url"].some(key => key in changes)) scheduleTabs();
+  if (["title", "discarded", "favIconUrl", "url", "groupId"].some(key => key in changes)) scheduleTabs();
 });
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type === "timersChanged") scheduleTabs();

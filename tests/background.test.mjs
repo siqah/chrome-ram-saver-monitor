@@ -481,6 +481,18 @@ test("sleeping this window leaves eligible tabs in other windows loaded", async 
   assert.equal(b.tabs.get(3).discarded, undefined);
 });
 
+test("tabs in a Chrome group stay loaded, including after a manual sleep", async () => {
+  const b = browser({ id: 1, groupId: 7 }, { id: 2, groupId: -1 }, { id: 3 });
+  await b.chrome.runtime.onStartup.emit();
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_2", "tab_freeze_3"]);
+  assert.equal((await b.freeze()).frozen, 2);
+  assert.deepEqual(b.discards, [2, 3]);
+  b.tabs.get(2).discarded = false;
+  b.tabs.get(2).groupId = 4;
+  await b.chrome.tabs.onUpdated.emit(2, { groupId: 4 });
+  assert.equal(b.alarms.has("tab_freeze_2"), false);
+});
+
 test("a rejected timer write does not erase successful discards or block other timers", async () => {
   const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
   const discard = b.chrome.tabs.discard;

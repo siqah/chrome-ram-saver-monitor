@@ -72,6 +72,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
 .countdown { font-variant-numeric: tabular-nums; }
 .freed { --accent: var(--moss); }
 .protected { --accent: var(--sea); }
+.grouped { --accent: #c4b49a; }
 .summary {
   display: grid;
   grid-template-columns: 78px 1fr;

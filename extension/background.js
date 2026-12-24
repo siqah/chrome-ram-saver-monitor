@@ -11,7 +11,8 @@ const RESUME = "resume_automation";
 
 function eligible(tab, whitelist) {
   if (!tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.active || tab.discarded ||
-      tab.pinned || tab.audible || tab.autoDiscardable === false || tab.pendingUrl) return false;
+      tab.pinned || tab.audible || tab.autoDiscardable === false || tab.pendingUrl ||
+      (Number.isInteger(tab.groupId) && tab.groupId !== -1)) return false;
   // A malformed URL is not evidence that a tab is safe to discard.
   const url = parseUrl(tab.url);
   return url !== null && ["http:", "https:", "file:"].includes(url.protocol) &&
@@ -326,7 +327,7 @@ chrome.tabs.onActivated.addListener(({ tabId }) => enqueue(async () => {
 }));
 chrome.tabs.onCreated.addListener(() => enqueue(syncAll));
 chrome.tabs.onUpdated.addListener((id, changes) => {
-  if (["pinned", "audible", "discarded", "autoDiscardable", "url"].some(key => key in changes)
+  if (["pinned", "audible", "discarded", "autoDiscardable", "url", "groupId"].some(key => key in changes)
       || changes.status === "complete") {
     enqueue(() => syncTab(id, "url" in changes));
   }
