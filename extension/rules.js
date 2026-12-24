@@ -95,6 +95,46 @@
       output.textContent = "Could not read settings.";
     }
   }
+  const backup = document.createElement("section");
+  backup.className = "card";
+  backup.innerHTML = `
+    <h2>Settings file</h2>
+    <p>Save or restore the delay, site list, and per-site delays. The RAM estimate stays on this computer.</p>
+    <div class="backup-actions">
+      <button id="export-settings" type="button">Save settings file</button>
+      <label class="file">Load settings file <input id="import-settings" type="file" accept="application/json,.json"></label>
+    </div>
+    <output id="backup-status" role="status"></output>`;
+  document.querySelector("main").append(backup);
+  const backupStatus = backup.querySelector("#backup-status");
+  backup.querySelector("#export-settings").onclick = async () => {
+    try {
+      const prefs = await chrome.storage.local.get(BACKUP_KEYS);
+      const blob = new Blob([JSON.stringify(backupFrom(prefs), null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "ram-saver-settings.json";
+      link.click();
+      URL.revokeObjectURL(link.href);
+      backupStatus.textContent = "Settings file saved.";
+    } catch {
+      backupStatus.textContent = "Couldn’t save the settings file.";
+    }
+  };
+  backup.querySelector("#import-settings").onchange = async event => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const parsed = settingsFromBackup(JSON.parse(await file.text()));
+      if (!parsed || !Object.keys(parsed).length) throw new Error("Empty settings file");
+      await chrome.storage.local.set(parsed);
+      backupStatus.textContent = "Settings restored.";
+    } catch {
+      backupStatus.textContent = "That file isn’t a RAM Saver settings file.";
+    }
+  };
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && (changes.minTabs || changes.freezeDelay || changes.domainDelays)) refresh();
   });

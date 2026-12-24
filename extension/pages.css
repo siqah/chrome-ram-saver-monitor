@@ -95,3 +95,15 @@ meter::-webkit-meter-optimum-value { background: var(--violet); border-radius: 1
 #site-delays { list-style: none; margin: 12px 0 0; padding: 0; }
 #site-delays li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 #rules output:not(:empty) { color: var(--muted); }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.backup-actions button, .backup-actions .file {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--inset);
+  cursor: pointer;
+}
+.backup-actions .file { display: grid; place-items: center; }
+.backup-actions input { display: none; }
+#backup-status:not(:empty) { color: var(--muted); }
