@@ -6,6 +6,8 @@
   <title>Chrome RAM Saver &amp; Monitor</title>
   <link rel="stylesheet" href="popup.css">
   <script src="domains.js" defer></script>
+  <script src="pro.js" defer></script>
+  <script src="policy.js" defer></script>
   <script src="theme.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
@@ -117,6 +119,13 @@
           Sites <span id="domain-count" class="count">–</span>
         </button>
       </div>
+      <div class="workspace-row">
+        <select id="window-profile" aria-label="Profile for this window">
+          <option value="">This window: default</option>
+        </select>
+        <button id="workspaces" aria-haspopup="dialog" aria-controls="workspace-dialog">Workspaces</button>
+      </div>
+      <p id="managed" hidden>Managed by your organization</p>
       <output id="feedback" role="status"></output>
     </section>
 
@@ -151,6 +160,21 @@
       <button value="cancel" formnovalidate>Cancel</button>
       <button value="save">Save</button>
     </form>
+  </dialog>
+  <dialog id="workspace-dialog" aria-labelledby="workspace-title">
+    <div class="dialog-heading">
+      <h2 id="workspace-title">Workspaces</h2>
+      <button id="close-workspaces" aria-label="Close workspaces">
+        <svg aria-hidden="true"><use href="#cross"/></svg>
+      </button>
+    </div>
+    <p>Save the tabs in this window, then restore them later in a new window.</p>
+    <form id="workspace-form">
+      <input id="workspace-name" type="text" aria-label="Workspace name" placeholder="Work" maxlength="40" required>
+      <button type="submit">Save this window</button>
+    </form>
+    <output id="workspace-feedback" role="status"></output>
+    <ul id="workspace-list" aria-label="Saved workspaces"></ul>
   </dialog>
   <dialog id="whitelist" aria-labelledby="whitelist-title">
     <div class="dialog-heading">

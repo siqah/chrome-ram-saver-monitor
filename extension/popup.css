@@ -164,6 +164,35 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
   border: 1px solid var(--line);
   font-size: 12px;
 }
+.workspace-row { display: flex; gap: 6px; margin-top: 8px; }
+#window-profile, #workspaces {
+  height: 30px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+#window-profile { flex: 1; min-width: 0; padding: 0 7px; background: #1f1d1a; color: inherit; }
+#workspaces { padding: 0 10px; }
+#managed { margin: 6px 0 0; color: var(--sand); font-size: 12px; }
+#workspace-list { display: grid; gap: 6px; margin-top: 12px; max-height: 182px; overflow: auto; }
+#workspace-list li { height: auto; min-height: 30px; }
+#workspace-form { display: flex; gap: 8px; }
+#workspace-name {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #1f1d1a;
+  color: inherit;
+  font: inherit;
+}
+#workspace-form button, #workspace-list button {
+  height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+}
+#workspace-feedback:not(:empty) { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .protection { display: flex; gap: 8px; margin-top: 8px; }
 .protection button {
   display: flex;
@@ -340,7 +369,9 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
 :root[data-theme="light"] #tab-tools select,
 :root[data-theme="light"] #domain,
 :root[data-theme="light"] #minutes,
-:root[data-theme="light"] #custom-delay button { background: #fff; }
+:root[data-theme="light"] #custom-delay button,
+:root[data-theme="light"] #window-profile,
+:root[data-theme="light"] #workspace-name { background: #fff; }
 :root[data-theme="light"] #domains li { background: #efe8dc; }
 :root[data-theme="light"] button:enabled:hover,
 :root[data-theme="light"] summary:hover,
@@ -368,7 +399,9 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
   :root:not([data-theme="dark"]) #tab-tools select,
   :root:not([data-theme="dark"]) #domain,
   :root:not([data-theme="dark"]) #minutes,
-  :root:not([data-theme="dark"]) #custom-delay button { background: #fff; }
+  :root:not([data-theme="dark"]) #custom-delay button,
+  :root:not([data-theme="dark"]) #window-profile,
+  :root:not([data-theme="dark"]) #workspace-name { background: #fff; }
   :root:not([data-theme="dark"]) #domains li { background: #efe8dc; }
 }
 

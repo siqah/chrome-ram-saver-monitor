@@ -7,6 +7,8 @@ const files = new Map([
   ["/popup.css", ["../extension/popup.css", "text/css"]],
   ["/popup.js", ["../extension/popup.js", "text/javascript"]],
   ["/domains.js", ["../extension/domains.js", "text/javascript"]],
+  ["/pro.js", ["../extension/pro.js", "text/javascript"]],
+  ["/policy.js", ["../extension/policy.js", "text/javascript"]],
   ["/theme.js", ["../extension/theme.js", "text/javascript"]],
   ["/icon48.png", ["../extension/icon48.png", "image/png"]],
   ["/optimization.html", ["../extension/optimization.html", "text/html"]],

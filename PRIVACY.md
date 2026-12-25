@@ -1,6 +1,6 @@
 # Privacy policy — RAM Saver & Monitor
 
-Applies to version 1.2.0, including the local build named Chrome RAM Saver & Monitor.
+Applies to version 1.3.0, including the local build named Chrome RAM Saver & Monitor.
 
 RAM Saver & Monitor processes browser information on your device to display
 tab states, protect sites you choose, and discard eligible inactive tabs.
@@ -11,19 +11,29 @@ No account is required.
 - **Tabs and browsing activity.** The extension reads open tab IDs, titles,
   URLs, icon information, and status flags such as active, pinned, audible
   and discarded. It uses these to display the monitor, identify protected
-  sites and decide which tabs can be discarded. It does not read page
-  contents, form fields, passwords, cookies or your browser history database.
-- **Your choices.** The extension uses the delay and domain whitelist you
-  choose to manage automatic and manual discards. If you enter a website
-  URL, only its hostname is saved.
+  sites and decide which tabs can be discarded. It does not read passwords,
+  cookies or your browser history database.
+- **Form fields, if you turn that rule on.** After you grant optional site
+  access, the extension can check whether a page field differs from its
+  starting value. It uses that yes-or-no result to keep the tab loaded. It
+  does not save or transmit the typed text.
+- **Your choices.** The extension uses the delay, domain whitelist, regex
+  rules, schedule, battery rule and window profiles you choose. If you enter
+  a website URL for the keep-loaded list, only its hostname is saved. A
+  regex rule stores the pattern you typed.
 
 ## What stays on the device
 
-The extension stores your selected delay, whitelisted hostnames, pause state
-and theme in `chrome.storage.local`. The delay, site list, minimum tab count
-and per-site delays are also saved in `chrome.storage.sync` when Chrome sync
-is available, so they can follow your signed-in Chrome profile. The
-extension does not save tab titles, full URLs or browsing history.
+The extension stores your selected delay, whitelisted hostnames, pause state,
+theme, Pro rules, window profiles and saved workspaces in
+`chrome.storage.local`. A workspace keeps the URLs and titles of the tabs you
+asked it to save. The delay, site list, minimum tab count, per-site delays,
+regex rules, schedule, battery rule and profiles are also saved in
+`chrome.storage.sync` when Chrome sync is available, so they can follow your
+signed-in Chrome profile. Workspaces stay on this device. Aside from saved
+workspaces, the extension does not keep tab titles, full URLs or browsing
+history. On a managed Chrome install, the organization can supply an admin
+site list and locked settings through Chrome’s managed storage.
 
 Browser-managed alarms contain a tab ID and a scheduled time. They are
 one-shot timers, cleared when a tab is closed or becomes ineligible, and

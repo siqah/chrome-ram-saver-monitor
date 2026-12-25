@@ -1,6 +1,6 @@
 # Chrome RAM Saver & Monitor
 
-Version 1.2.0 · Manifest V3 · Chrome 111 or later
+Version 1.3.0 · Manifest V3 · Chrome 111 or later
 
 Monitor open tabs, protect important sites and discard inactive tabs to free
 memory. The extension runs locally without dependencies, a build step,
@@ -77,11 +77,25 @@ of active alarms per extension; tabs without an alarm have no countdown.
 
 ## Settings page
 
-Open the sliders button in the popup. You can choose a conservative, balanced,
+Open the gear button in the popup. You can choose a conservative, balanced,
 or aggressive preset, set a minimum number of open tabs before automatic
 sleeping starts, and give a site its own delay. **Save settings file** and
 **Load settings file** export or restore the delay, site list, and per-site
 rules.
+
+**Pro rules** can limit automatic sleeping to a daily hour range, use a
+shorter delay while the computer is on battery, keep a tab loaded when a
+page has unfinished form input, and keep sites loaded with regular
+expressions. Form protection asks Chrome for permission to inspect page
+fields. It checks whether a field changed; it does not save the typed text.
+
+**Window profiles** give one window its own delay and minimum tab count.
+Choose the profile in the popup. **Workspaces** save the current window’s
+tabs on this device and restore them later in a new window.
+
+**Team policy** uses Chrome managed storage. An administrator can add sites
+that stay loaded, set the delay, and lock sleeping settings. Users cannot
+remove an admin site.
 
 ## Build the Chrome Web Store ZIP
 
@@ -89,7 +103,7 @@ Run these commands from the project root (Node.js 22+ and Python 3.9+,
 standard libraries only; neither is needed to run the extension):
 
 ```sh
-node --test tests/background.test.mjs tests/backup.test.mjs
+node --test tests/background.test.mjs tests/backup.test.mjs tests/pro.test.mjs
 python3 tests/test_package.py
 python3 tools/package.py
 ```
@@ -97,11 +111,11 @@ python3 tools/package.py
 The packaging script verifies the manifest, icons and archive contents. It
 produces two ZIPs. They have the same permissions and functionality:
 
-- **`dist/ram-saver-monitor-1.2.0-store.zip`** — upload this file. Its name,
+- **`dist/ram-saver-monitor-1.3.0-store.zip`** — upload this file. Its name,
   toolbar title and popup document title are **RAM Saver & Monitor** to
   avoid using a browser trademark as part of the product name. See Google's
   [branding guidelines](https://developer.chrome.com/docs/webstore/branding).
-- **`dist/ram-saver-monitor-1.2.0-local.zip`** — exact unpacked files,
+- **`dist/ram-saver-monitor-1.3.0-local.zip`** — exact unpacked files,
   preserving the name **Chrome RAM Saver & Monitor**. Use this for local testing.
 
 Each ZIP has `manifest.json` at the root alongside the popup, settings page,
@@ -186,8 +200,15 @@ eligible inactive tabs on a user-controlled schedule or on demand.
 The popup uses tab titles and local icons to identify open tabs. The extension
 uses URLs to recognize internal pages, match protected domains and whitelist
 the current site. It checks activation, pinning, audio and discard state
-before discarding an eligible background tab. Tab metadata is processed
-locally; no full URLs, titles or browsing history are saved or transmitted.
+before discarding an eligible background tab. Saved workspaces keep the URLs
+and titles of tabs the user chose to store on this device. Those workspace
+records are not transmitted.
+
+**`scripting` and optional site access**
+
+Form protection injects a short check into HTTP(S) pages after the user grants
+optional access. The check reports only whether a field differs from its
+starting value. Typed text is not stored or transmitted.
 
 **`alarms`**
 
@@ -198,10 +219,13 @@ or title. No alarm information is transmitted.
 
 **`storage`**
 
-`chrome.storage.local` saves the delay, protected hostnames, pause state and
-theme. The delay, site list, minimum tab count and per-site delays are also
-written to `chrome.storage.sync` so they can follow a signed-in Chrome
-profile. The extension does not send this data to the developer.
+`chrome.storage.local` saves the delay, protected hostnames, pause state,
+theme, Pro rules, window profiles and workspaces. The delay, site list,
+minimum tab count, per-site delays, regex rules, schedule, battery rule and
+profiles are also written to `chrome.storage.sync` so they can follow a
+signed-in Chrome profile. Workspaces stay local. On a managed browser,
+`chrome.storage.managed` can supply an admin site list and locked settings.
+The extension does not send this data to the developer.
 
 **`contextMenus`**
 

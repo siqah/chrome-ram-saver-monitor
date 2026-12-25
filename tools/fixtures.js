@@ -91,7 +91,35 @@
   const preview = {
     runtime: api({
       id: "monitor",
-      sendMessage: async ({ type, domain, tabId }) => {
+      sendMessage: async ({ type, domain, tabId, name, id, windowId, profileId }) => {
+        if (type === "readPolicy") {
+          return {
+            locked: false, managed: false, adminWhitelist: [],
+            whitelist: preferences.whitelist, workspaces: preferences.workspaces || [],
+            profiles: preferences.profiles || [], windowProfiles: preferences.windowProfiles || {},
+            freezeDelay: preferences.freezeDelay, minTabs: preferences.minTabs ?? 1,
+            autoFreeze: preferences.autoFreeze !== false,
+          };
+        }
+        if (type === "saveWorkspace") {
+          const tabsSaved = tabs.filter(tab => tab.url?.startsWith("http")).map(tab => ({
+            url: tab.url, title: tab.title || "", pinned: tab.pinned === true,
+          }));
+          const workspaces = [...(preferences.workspaces || []).filter(item => item.name !== name), {
+            id: `ws_${Date.now()}`, name, tabs: tabsSaved,
+          }];
+          save({ workspaces });
+          return { ok: true, count: tabsSaved.length };
+        }
+        if (type === "restoreWorkspace") return { ok: true, restored: 1 };
+        if (type === "deleteWorkspace") {
+          save({ workspaces: (preferences.workspaces || []).filter(item => item.id !== id) });
+          return { ok: true };
+        }
+        if (type === "assignProfile") {
+          save({ windowProfiles: { ...(preferences.windowProfiles || {}), [windowId || 1]: profileId } });
+          return { ok: true };
+        }
         if (type === "freezeTab") return freezeSamples(tabId);
         if (type === "restoreTab") {
           tabs.forEach((tab, id) => { tab.active = id === tabId; });
@@ -124,8 +152,10 @@
     }),
     storage: {
       local: { get: async () => structuredClone(preferences), set: async values => save(values) },
+      managed: { get: async () => ({}) },
       onChanged: { addListener: fn => subscribers.add(fn) },
     },
+    permissions: { request: async () => true, contains: async () => true },
     alarms: {
       getAll: async () => tabs.flatMap((tab, id) =>
         scheduledTime && eligible(tab) ? [{ name: `tab_freeze_${id}`, scheduledTime }] : []),

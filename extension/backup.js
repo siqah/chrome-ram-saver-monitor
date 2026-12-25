@@ -1,6 +1,10 @@
 "use strict";
 
-const BACKUP_KEYS = ["freezeDelay", "whitelist", "domainDelays", "minTabs", "autoFreeze"];
+const BACKUP_KEYS = [
+  "freezeDelay", "whitelist", "domainDelays", "minTabs", "autoFreeze",
+  "keepPatterns", "scheduleEnabled", "scheduleStart", "scheduleEnd",
+  "batteryAware", "batteryDelay", "formProtection", "profiles",
+];
 
 function backupFrom(prefs) {
   const file = { kind: "ram-saver-settings", version: 1 };
@@ -44,6 +48,42 @@ function settingsFromBackup(value) {
       delays[domain] = minutes;
     }
     next.domainDelays = delays;
+  }
+  if ("keepPatterns" in value) {
+    if (!Array.isArray(value.keepPatterns)) return null;
+    const patterns = cleanPatterns(value.keepPatterns);
+    if (patterns.length !== value.keepPatterns.length) return null;
+    next.keepPatterns = patterns;
+  }
+  if ("scheduleEnabled" in value) {
+    if (typeof value.scheduleEnabled !== "boolean") return null;
+    next.scheduleEnabled = value.scheduleEnabled;
+  }
+  if ("scheduleStart" in value) {
+    if (!validHour(value.scheduleStart)) return null;
+    next.scheduleStart = value.scheduleStart;
+  }
+  if ("scheduleEnd" in value) {
+    if (!validHour(value.scheduleEnd)) return null;
+    next.scheduleEnd = value.scheduleEnd;
+  }
+  if ("batteryAware" in value) {
+    if (typeof value.batteryAware !== "boolean") return null;
+    next.batteryAware = value.batteryAware;
+  }
+  if ("batteryDelay" in value) {
+    if (!Number.isInteger(value.batteryDelay) || value.batteryDelay < 1 || value.batteryDelay > 120) return null;
+    next.batteryDelay = value.batteryDelay;
+  }
+  if ("formProtection" in value) {
+    if (typeof value.formProtection !== "boolean") return null;
+    next.formProtection = value.formProtection;
+  }
+  if ("profiles" in value) {
+    if (!Array.isArray(value.profiles)) return null;
+    const profiles = cleanProfiles(value.profiles);
+    if (profiles.length !== value.profiles.length) return null;
+    next.profiles = profiles;
   }
   return next;
 }

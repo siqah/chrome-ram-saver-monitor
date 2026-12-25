@@ -17,6 +17,9 @@ const toggleTabTools = $("#toggle-tab-tools");
 const tabSearch = $("#tab-search");
 const tabSort = $("#tab-sort");
 let whitelist = DEFAULT_WHITELIST;
+let keepPatterns = [];
+let adminWhitelist = [];
+let locked = false;
 let activeUrl = "";
 let tabs = [];
 let timers = new Map();
@@ -119,7 +122,7 @@ $("#tabs").addEventListener("toggle", updateCountdowns);
 
 function renderTabs() {
   const failed = failures.has("tabs");
-  const protectedSite = isWhitelisted(activeUrl, whitelist);
+  const protectedSite = isProtected(activeUrl, whitelist, keepPatterns);
   protect.disabled = protectedSite;
   protect.querySelector("span").textContent = protectedSite ? "This site stays loaded" : "Keep this site loaded";
   protect.title = siteHostname(activeUrl) || "Open a website to keep it loaded";
@@ -177,7 +180,7 @@ function visibleTabs(query) {
     const state = stateOf(tab);
     const deadline = timers.get(`tab_freeze_${tab.id}`);
     const timed = state === "using" && Number.isFinite(deadline);
-    const protectedTab = isWhitelisted(tab.url, whitelist);
+    const protectedTab = isProtected(tab.url, whitelist, keepPatterns);
     const grouped = Number.isInteger(tab.groupId) && tab.groupId !== -1;
     const badge = protectedTab ? "protected" : grouped ? "grouped" : timed ? "timer" : state;
     return { tab, state, deadline, badge };
@@ -277,7 +280,9 @@ function renderDomains() {
     const name = tag.querySelector(".name");
     name.textContent = name.title = domain;
     const remove = tag.querySelector("button");
-    remove.title = `Remove ${domain}`;
+    const admin = adminWhitelist.includes(domain);
+    remove.hidden = admin || locked;
+    remove.title = admin ? `${domain} is kept loaded by your organization` : `Remove ${domain}`;
     remove.setAttribute("aria-label", remove.title);
     remove.addEventListener("click", async () => {
       domainFeedback.textContent = "";
@@ -300,9 +305,16 @@ function renderDomains() {
 async function loadPreferences() {
   const revision = ++revisions.preferences;
   try {
-    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil"]);
+    const [prefs, policy] = await Promise.all([
+      chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil", "keepPatterns", "profiles"]),
+      chrome.runtime.sendMessage({ type: "readPolicy" }).catch(() => null),
+    ]);
     if (revision !== revisions.preferences) return;
-    const { freezeDelay, whitelist: domains = DEFAULT_WHITELIST } = prefs;
+    const freezeDelay = policy?.freezeDelay ?? prefs.freezeDelay;
+    const domains = policy?.whitelist || prefs.whitelist || DEFAULT_WHITELIST;
+    keepPatterns = cleanPatterns(prefs.keepPatterns);
+    adminWhitelist = policy?.adminWhitelist || [];
+    locked = policy?.locked === true;
     if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
       throw new Error("Cannot read the domain whitelist");
     }
@@ -315,11 +327,19 @@ async function loadPreferences() {
     }
     delay.value = minutes;
     $("#minutes").value = minutes;
-    delay.disabled = false;
-    automatic.checked = prefs.autoFreeze !== false;
-    automatic.disabled = false;
+    delay.disabled = locked;
+    automatic.checked = (policy?.autoFreeze ?? prefs.autoFreeze) !== false;
+    automatic.disabled = locked;
     const paused = automatic.checked && prefs.pauseUntil > Date.now();
-    $("#pause").disabled = !automatic.checked;
+    $("#pause").disabled = locked || !automatic.checked;
+    $("#managed").hidden = !policy?.managed;
+    protect.disabled = locked || isProtected(activeUrl, domains, keepPatterns);
+    $("#domain-form").querySelector("button").disabled = locked;
+    domainInput.disabled = locked;
+    renderProfiles(policy?.profiles || prefs.profiles, {
+      ...policy,
+      currentWindowId: (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.windowId,
+    });
     $("#pause").value = "0";
     $("#pause").hidden = Boolean(paused);
     $("#resume").hidden = !paused;
@@ -338,6 +358,58 @@ async function request(type, domain) {
   const result = await chrome.runtime.sendMessage({ type, domain });
   if (!result || result.error) throw new Error("Worker request failed");
   return result;
+}
+
+async function currentWindowId() {
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return current?.windowId;
+}
+
+function renderProfiles(profiles, policy) {
+  const select = $("#window-profile");
+  const list = cleanProfiles(profiles);
+  const selected = policy?.windowProfiles?.[policy.currentWindowId] || "";
+  select.replaceChildren(new Option("This window: default", ""));
+  for (const profile of list) select.add(new Option(`This window: ${profile.name}`, profile.id));
+  select.value = list.some(profile => profile.id === selected) ? selected : "";
+  select.hidden = false;
+}
+
+async function renderWorkspaces() {
+  const policy = await chrome.runtime.sendMessage({ type: "readPolicy" }).catch(() => null);
+  const list = $("#workspace-list");
+  const rows = (policy?.workspaces || []).map(workspace => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = `${workspace.name} · ${workspace.tabs.length}`;
+    const restore = document.createElement("button");
+    restore.textContent = "Restore";
+    restore.addEventListener("click", async () => {
+      $("#workspace-feedback").textContent = "";
+      try {
+        const result = await chrome.runtime.sendMessage({ type: "restoreWorkspace", id: workspace.id });
+        if (!result || result.error) throw new Error("restore failed");
+        $("#workspace-feedback").textContent = "Opened that workspace in a new window.";
+      } catch {
+        $("#workspace-feedback").textContent = "Couldn’t restore that workspace.";
+      }
+    });
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.addEventListener("click", async () => {
+      await chrome.runtime.sendMessage({ type: "deleteWorkspace", id: workspace.id });
+      renderWorkspaces();
+    });
+    row.append(name, restore, remove);
+    return row;
+  });
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No saved workspaces yet.";
+    rows.push(empty);
+  }
+  list.replaceChildren(...rows);
 }
 
 $("#manage").addEventListener("click", () => {
@@ -383,6 +455,7 @@ protect.addEventListener("click", async () => {
 });
 
 async function setAutomation(minutes = 0) {
+  if (locked) return loadPreferences();
   automatic.disabled = true;
   feedback.textContent = "";
   try {
@@ -399,6 +472,7 @@ $("#pause").addEventListener("change", () => setAutomation(Number($("#pause").va
 $("#resume").addEventListener("click", () => setAutomation());
 
 async function saveDelay(minutes) {
+  if (locked) return loadPreferences();
   delay.disabled = true;
   feedback.textContent = "";
   try {
@@ -546,8 +620,48 @@ chrome.runtime.onMessage.addListener(message => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.theme) syncThemeButton();
-  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) loadPreferences();
+  if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil
+      || changes.keepPatterns || changes.profiles || changes.workspaces) loadPreferences();
 });
+$("#workspaces").addEventListener("click", () => {
+  $("#workspace-feedback").textContent = "";
+  $("#workspace-name").value = "";
+  $("#workspace-dialog").showModal();
+  renderWorkspaces();
+});
+$("#close-workspaces").addEventListener("click", () => $("#workspace-dialog").close());
+$("#workspace-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("#workspace-feedback").textContent = "";
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "saveWorkspace",
+      name: $("#workspace-name").value,
+      windowId: await currentWindowId(),
+    });
+    if (!result || result.error) throw new Error("save failed");
+    $("#workspace-name").value = "";
+    $("#workspace-feedback").textContent = result.count === 1 ? "Saved 1 tab." : `Saved ${result.count} tabs.`;
+    renderWorkspaces();
+  } catch {
+    $("#workspace-feedback").textContent = "Couldn’t save this window.";
+  }
+});
+$("#window-profile").addEventListener("change", async () => {
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "assignProfile",
+      windowId: await currentWindowId(),
+      profileId: $("#window-profile").value,
+    });
+    if (!result || result.error) throw new Error("profile failed");
+    feedback.textContent = $("#window-profile").value ? "This window is using that profile." : "This window is using the default delay.";
+  } catch {
+    feedback.textContent = "Couldn’t change this window’s profile.";
+    loadPreferences();
+  }
+});
+
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", syncThemeButton);
 syncThemeButton();
 refreshAll();

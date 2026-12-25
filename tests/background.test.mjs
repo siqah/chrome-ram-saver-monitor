@@ -4,7 +4,10 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
-const domains = readFileSync(new URL("../extension/domains.js", import.meta.url), "utf8");
+const scripts = Object.fromEntries(["domains.js", "pro.js", "policy.js", "forms.js"].map(name => [
+  name, readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8"),
+]));
+const domains = scripts["domains.js"];
 
 function browser(...initialTabs) {
   const tabs = new Map(initialTabs.map(tab => [tab.id, { url: "https://example.org", ...tab }]));
@@ -70,7 +73,26 @@ function browser(...initialTabs) {
       getAll: async () => [...alarms.values()],
       clear: async name => alarms.delete(name),
     },
-    windows: { update: async () => {} },
+    windows: {
+      update: async () => {},
+      create: async ({ url }) => ({
+        id: 99,
+        tabs: (Array.isArray(url) ? url : [url]).map((href, index) => {
+          const id = 1000 + index;
+          tabs.set(id, { id, url: href, windowId: 99, active: index === 0 });
+          return tabs.get(id);
+        }),
+      }),
+    },
+    navigator: {},
+    permissions: {
+      contains: async () => chrome.permissions.granted,
+      granted: false,
+    },
+    scripting: {
+      executeScript: async () => [{ result: chrome.scripting.dirty === true }],
+      dirty: false,
+    },
     tabs: {
       onCreated: event(), onUpdated: event(), onRemoved: event(), onActivated: event(), onReplaced: event(),
       query: async (filter = {}) => structuredClone([...tabs.values()].filter(tab =>
@@ -90,9 +112,11 @@ function browser(...initialTabs) {
     },
   };
   function loadWorker() {
-    context = vm.createContext({ chrome, console, URL, importScripts: file => {
-      assert.equal(file, "domains.js");
-      vm.runInContext(domains, context);
+    context = vm.createContext({ chrome, console, URL, navigator: chrome.navigator, importScripts: (...files) => {
+      for (const file of files) {
+        assert.ok(scripts[file], file);
+        vm.runInContext(scripts[file], context);
+      }
     } });
     vm.runInContext(source, context);
   }
@@ -105,7 +129,7 @@ function browser(...initialTabs) {
   }
   loadWorker();
   return {
-    chrome, tabs, alarms, discards, settings, loadWorker, send,
+    chrome, tabs, alarms, discards, settings, loadWorker, send, drain,
     freeze: () => send("freezeNow"),
     fire: async id => {
       const alarm = alarms.get(`tab_freeze_${id}`);
@@ -464,6 +488,86 @@ test("tabs in a Chrome group stay loaded, including after a manual sleep", async
   b.tabs.get(2).groupId = 4;
   await b.chrome.tabs.onUpdated.emit(2, { groupId: 4 });
   assert.equal(b.alarms.has("tab_freeze_2"), false);
+});
+
+test("regex rules, schedules, battery delay, and unfinished forms keep the right tabs loaded", async () => {
+  const b = browser({ id: 1, url: "https://docs.example.org/guide" }, { id: 2, url: "https://news.example/" });
+  b.settings.keepPatterns = ["https://docs\\.example\\.org/"];
+  await b.chrome.runtime.onStartup.emit();
+  assert.deepEqual([...b.alarms.keys()], ["tab_freeze_2"]);
+  assert.equal((await b.freeze()).frozen, 1);
+  assert.deepEqual(b.discards, [2]);
+
+  const scheduled = browser({ id: 1 });
+  const hour = new Date().getHours();
+  scheduled.settings.scheduleEnabled = true;
+  scheduled.settings.scheduleStart = (hour + 2) % 24;
+  scheduled.settings.scheduleEnd = (hour + 3) % 24;
+  await scheduled.chrome.runtime.onStartup.emit();
+  assert.equal(scheduled.alarms.has("tab_freeze_1"), false);
+  assert.equal(scheduled.alarms.has("schedule_window"), true);
+  assert.equal((await scheduled.freeze()).frozen, 1);
+
+  const low = browser({ id: 1 });
+  low.settings.batteryAware = true;
+  low.settings.batteryDelay = 1;
+  low.settings.freezeDelay = 10;
+  low.chrome.navigator.getBattery = async () => ({ charging: false, level: 0.4 });
+  low.loadWorker();
+  await low.chrome.runtime.onStartup.emit();
+  assert.equal(Math.floor(low.alarms.get("tab_freeze_1").scheduledTime / 60000), 1);
+
+  const forms = browser({ id: 1 });
+  forms.settings.formProtection = true;
+  forms.chrome.permissions.granted = true;
+  forms.chrome.scripting.dirty = true;
+  await forms.chrome.runtime.onStartup.emit();
+  await forms.fire(1);
+  assert.deepEqual(forms.discards, []);
+  forms.chrome.scripting.dirty = false;
+  await forms.freeze();
+  assert.deepEqual(forms.discards, [1]);
+});
+
+test("workspaces restore saved tabs and window profiles change the delay", async () => {
+  const b = browser(
+    { id: 1, windowId: 1, url: "https://mail.example/", title: "Mail", pinned: true },
+    { id: 2, windowId: 1, url: "https://docs.example/", title: "Docs" },
+    { id: 3, windowId: 2, url: "https://news.example/" },
+  );
+  const savedWork = await new Promise(resolve => {
+    b.chrome.runtime.onMessage.dispatch({ type: "saveWorkspace", name: "Work", windowId: 1 }, {}, resolve);
+  });
+  await b.drain();
+  assert.equal(savedWork.count, 2);
+  const restored = await new Promise(resolve => {
+    b.chrome.runtime.onMessage.dispatch({ type: "restoreWorkspace", name: "Work" }, {}, resolve);
+  });
+  await b.drain();
+  assert.equal(restored.restored, 2);
+
+  b.settings.profiles = [{ id: "focus", name: "Focus", freezeDelay: 7, minTabs: 1 }];
+  b.settings.freezeDelay = 2;
+  await b.chrome.runtime.onStartup.emit();
+  await new Promise(resolve => {
+    b.chrome.runtime.onMessage.dispatch({ type: "assignProfile", windowId: 2, profileId: "focus" }, {}, resolve);
+  });
+  await b.drain();
+  assert.equal(Math.floor(b.alarms.get("tab_freeze_3").scheduledTime / 60000), 7);
+});
+
+test("managed policy can add an admin site and lock user edits", async () => {
+  const b = browser({ id: 1, url: "https://intranet.example/home" }, { id: 2, url: "https://news.example/" });
+  b.chrome.storage.managed = {
+    get: async () => ({ whitelist: ["intranet.example"], lockedSettings: true, freezeDelay: 9 }),
+  };
+  await b.chrome.runtime.onStartup.emit();
+  assert.equal(b.alarms.has("tab_freeze_1"), false);
+  assert.equal(Math.floor(b.alarms.get("tab_freeze_2").scheduledTime / 60000), 9);
+  const blocked = await b.send("addDomain", "news.example");
+  assert.equal(blocked.error, true);
+  assert.equal((await b.freeze()).frozen, 1);
+  assert.deepEqual(b.discards, [2]);
 });
 
 test("a rejected timer write does not erase successful discards or block other timers", async () => {

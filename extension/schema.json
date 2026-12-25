@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "whitelist": {
+      "title": "Admin sites kept loaded",
+      "description": "Hostnames that stay loaded on every managed browser. Users cannot remove these sites.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "lockedSettings": {
+      "title": "Lock user settings",
+      "description": "When true, users cannot change sleeping, delay, minimum tabs, or the site list.",
+      "type": "boolean"
+    },
+    "autoFreeze": {
+      "title": "Sleep unused tabs",
+      "type": "boolean"
+    },
+    "freezeDelay": {
+      "title": "Sleep delay in minutes",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "minTabs": {
+      "title": "Minimum open tabs before automatic sleeping",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000
+    }
+  }
+}

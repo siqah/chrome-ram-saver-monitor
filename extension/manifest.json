@@ -1,10 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Chrome RAM Saver & Monitor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "minimum_chrome_version": "111",
   "description": "Sleep unused background tabs on a timer or on demand, and keep chosen sites loaded.",
-  "permissions": ["tabs", "alarms", "storage", "contextMenus"],
+  "permissions": ["tabs", "alarms", "storage", "contextMenus", "scripting"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "storage": {
+    "managed_schema": "schema.json"
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data: chrome-extension: chrome://extension-icon; base-uri 'none'; form-action 'none'"
   },
