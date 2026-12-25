@@ -45,14 +45,6 @@
         <path fill="#fbbc04" d="M19 4q5-3 5 3v2l-5 4Z"/><path fill="#c5221f" d="M5 4Q0 1 0 7v2l5 4Z"/>`),
     },
   ];
-  const extensions = [
-    { id: "monitor", name: "Chrome RAM Saver & Monitor" },
-    { name: "Grammarly", icons: [{ size: 32, url: svg(`<circle cx="12" cy="12" r="12" fill="#12b899"/>
-      <path fill="none" stroke="white" stroke-width="2.2" d="M17 8a6.5 6.5 0 1 0 1 6h-6m6 0v5"/>`) }] },
-    { name: "uBlock Origin", icons: [{ size: 32, url: svg(`<path fill="#e14045" d="M1 4 12 1l11 3q0 14-11 20Q1 18 1 4"/>
-      <path fill="#b51d2b" d="m12 1 11 3q0 14-11 20Z"/>
-      <path stroke="white" fill="none" stroke-width="2" d="M8 8v5a4 4 0 0 0 8 0V8"/>`) }] },
-  ].map(ext => ({ ...ext, enabled: true, type: "extension" }));
   const listeners = new EventTarget();
   const api = methods => new Proxy(methods, {
     get: (target, key) => target[key] ?? { addListener: fn => listeners.addEventListener(key, fn) },
@@ -60,7 +52,7 @@
   // Simulate a one-shot alarm in the sample page only. The actual MV3
   // worker always uses chrome.alarms, including when its popup is closed.
   const preferences = JSON.parse(localStorage.getItem("previewSettings")) ?? {
-    freezeDelay: 2, totalSavedMB: 1200, whitelist: ["localhost", "127.0.0.1", "figma.com"],
+    freezeDelay: 2, whitelist: ["localhost", "127.0.0.1", "figma.com"],
   };
   const subscribers = new Set();
   function save(values) {
@@ -79,11 +71,6 @@
   function freezeSamples(only) {
     const candidates = tabs.filter((tab, index) => (only === undefined || only === index) && eligible(tab));
     for (const tab of candidates) tab.discarded = true;
-    const today = new Date();
-    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const history = { ...(preferences.savingsByDay || {}) };
-    history[key] = (history[key] || 0) + 150 * candidates.length;
-    save({ totalSavedMB: preferences.totalSavedMB + 150 * candidates.length, savingsByDay: history });
     listeners.dispatchEvent(new Event("onActivated"));
     return { frozen: candidates.length, failed: 0 };
   }
@@ -128,13 +115,10 @@
           schedule();
           return { closed };
         }
-        if (type === "resetSavings") save({ totalSavedMB: 0, savingsByDay: {} });
-        else {
-          const next = new Set(preferences.whitelist);
-          if (type === "addDomain") next.add(domain);
-          else if (type === "removeDomain") next.delete(domain);
-          save({ whitelist: [...next] });
-        }
+        const next = new Set(preferences.whitelist);
+        if (type === "addDomain") next.add(domain);
+        else if (type === "removeDomain") next.delete(domain);
+        save({ whitelist: [...next] });
         return { ok: true };
       },
     }),
@@ -157,7 +141,6 @@
       },
     }),
     windows: { update: async () => ({}) },
-    management: api({ getAll: async () => structuredClone(extensions) }),
   };
   // A normal web page cannot query Chrome's private extension APIs.
   Object.assign(window.chrome ??= {}, preview);

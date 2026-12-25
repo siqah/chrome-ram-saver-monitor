@@ -13,8 +13,8 @@ EXTENSION = ROOT / "extension"
 ICONS = {str(size): f"icon{size}.png" for size in (16, 48, 128)}
 # Never recursively archive the working tree or a potential signing key.
 FILES = ("manifest.json", "background.js", "domains.js", "backup.js", "theme.js",
-         "memory.js", "popup.html", "popup.css", "popup.js", "optimization.html",
-         "optimization.js", "rules.js", "pages.css", *ICONS.values())
+         "popup.html", "popup.css", "popup.js", "optimization.html",
+         "rules.js", "pages.css", *ICONS.values())
 
 
 def read_extension():

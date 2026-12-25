@@ -8,7 +8,6 @@ const delay = $("#delay");
 const automatic = $("#automatic");
 const freeze = $("#freeze");
 const feedback = $("#feedback");
-const reset = $("#reset");
 const protect = $("#protect");
 const dialog = $("#whitelist");
 const domainInput = $("#domain");
@@ -24,7 +23,7 @@ let timers = new Map();
 let countdownTick;
 let filter = null;
 let frame = 0;
-const revisions = { tabs: 0, extensions: 0, preferences: 0, savings: 0 };
+const revisions = { tabs: 0, preferences: 0 };
 const failures = new Set();
 
 function stateOf(tab) {
@@ -53,20 +52,15 @@ function createRow(name, iconUrl, state) {
   }
 
   const badge = row.querySelector(".badge");
-  if (state) {
-    badge.classList.add(state);
-    badge.querySelector("use").setAttribute("href", `#${state}`);
-    badge.append(badges[state]);
-  } else {
-    badge.classList.add("enabled");
-    badge.textContent = "Enabled";
-  }
+  badge.classList.add(state);
+  badge.querySelector("use").setAttribute("href", `#${state}`);
+  badge.append(badges[state]);
   return row;
 }
 
-function showList(id, rows, emptyMessage, count = rows.length) {
-  const list = $(`#${id} ul`);
-  $(`#${id} .count`).textContent = count;
+function showList(rows, emptyMessage, count = rows.length) {
+  const list = $("#tabs ul");
+  $("#tabs .count").textContent = count;
   if (!rows.length) {
     const message = document.createElement("li");
     message.textContent = emptyMessage;
@@ -91,7 +85,7 @@ function tabAction(row, tab, label, type, icon) {
     } catch {
       feedback.textContent = "Couldn’t update that tab.";
     } finally {
-      refresh("tabs");
+      refresh();
     }
   });
   row.append(button);
@@ -123,18 +117,10 @@ function renderTabs() {
   for (const tab of tabs) counts[stateOf(tab)]++;
   $("#total").textContent = failed ? "–" : tabs.length;
 
-  // Scale the gaps down for small slices so a rare state is still visible.
-  let offset = 0;
   for (const [state, count] of Object.entries(counts)) {
     const button = $(`.legend .${state}`);
     button.setAttribute("aria-pressed", filter === state);
     button.querySelector("b").textContent = failed ? "–" : count;
-    const size = tabs.length ? count / tabs.length * 100 : 0;
-    const gap = size === 100 ? 0 : Math.min(1.25, size / 3);
-    const circle = $(`.chart .${state}`);
-    circle.style.strokeDasharray = `${size - gap} 101`;
-    circle.style.strokeDashoffset = -(offset + gap / 2);
-    offset += size;
   }
 
   renderTabList();
@@ -245,51 +231,30 @@ function renderTabList() {
   const empty = duplicates ? "No duplicate pages in this list." : query ? "Nothing matches that search."
     : filter ? "No tabs in this group. Click the group again to show all." : "No open tabs.";
   const count = filter || query || duplicates ? `${rows.length} / ${tabs.length}` : tabs.length;
-  showList("tabs", rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
+  showList(rows, failed ? "Couldn’t read tabs. Try refreshing." : empty, failed ? "–" : count);
   updateCountdowns();
 }
 
-function renderExtensions(items) {
-  const rows = items.filter(ext => ext.enabled && ext.type === "extension")
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(ext => {
-      const icons = [...(ext.icons || [])].sort((a, b) => a.size - b.size);
-      const icon = icons.find(item => item.size >= 32) || icons.at(-1);
-      const url = ext.id === chrome.runtime.id ? "icon48.png" : icon?.url;
-      return createRow(ext.name, url);
-    });
-  showList("extensions", rows, "No enabled extensions.");
-}
-
-async function refresh(id) {
-  const revision = ++revisions[id];
-  const isTabs = id === "tabs";
+async function refresh() {
+  const revision = ++revisions.tabs;
   try {
-    const [items, alarms, active] = await Promise.all(isTabs
-      ? [chrome.tabs.query({}), chrome.alarms.getAll(), chrome.tabs.query({ active: true, currentWindow: true })]
-      : [chrome.management.getAll()]);
-    if (revision !== revisions[id]) return;
-    failures.delete(id);
-    if (isTabs) {
-      activeUrl = active[0]?.url || "";
-      timers = new Map(alarms.map(alarm => [alarm.name, alarm.scheduledTime]));
-      tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
-      // Chrome versions before 121 don't expose the last access time.
-      tabSort.querySelector('[value="inactivity"]').disabled = !tabs.some(tab => Number.isFinite(tab.lastAccessed));
-      renderTabs();
-    } else {
-      renderExtensions(items);
-    }
+    const [items, alarms, active] = await Promise.all([
+      chrome.tabs.query({}), chrome.alarms.getAll(), chrome.tabs.query({ active: true, currentWindow: true }),
+    ]);
+    if (revision !== revisions.tabs) return;
+    failures.delete("tabs");
+    activeUrl = active[0]?.url || "";
+    timers = new Map(alarms.map(alarm => [alarm.name, alarm.scheduledTime]));
+    tabs = items.sort((a, b) => Number(b.active) - Number(a.active));
+    // Chrome versions before 121 don't expose the last access time.
+    tabSort.querySelector('[value="inactivity"]').disabled = !tabs.some(tab => Number.isFinite(tab.lastAccessed));
+    renderTabs();
   } catch {
-    if (revision !== revisions[id]) return;
-    failures.add(id);
-    if (isTabs) {
-      activeUrl = "";
-      tabs = [];
-      renderTabs();
-    } else {
-      showList(id, [], "Couldn’t read extensions. Try refreshing.", "–");
-    }
+    if (revision !== revisions.tabs) return;
+    failures.add("tabs");
+    activeUrl = "";
+    tabs = [];
+    renderTabs();
   }
   statusLabel.className = failures.size ? "error" : "live";
   statusLabel.textContent = failures.size ? "Can’t read" : "Ready";
@@ -322,27 +287,12 @@ function renderDomains() {
   if (dialog.open && added) list.scrollTop = list.scrollHeight;
 }
 
-function formatSaved(total) {
-  if (!Number.isSafeInteger(total) || total < 0) total = 0;
-  return total >= 1024 ? `${(total / 1024).toFixed(2)} GB` : `${total} MB`;
-}
-
-function renderSavings(total, history = {}) {
-  $("#saved").textContent = formatSaved(total);
-  reset.disabled = !Number.isSafeInteger(total) || total <= 0;
-  const now = new Date();
-  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const today = history && Number.isSafeInteger(history[key]) ? history[key] : 0;
-  $("#today-saved").textContent = today ? `Today ${formatSaved(today)}` : "";
-}
-
 async function loadPreferences() {
   const revision = ++revisions.preferences;
-  const savingsRevision = revisions.savings;
   try {
-    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "totalSavedMB", "savingsByDay", "autoFreeze", "pauseUntil"]);
+    const prefs = await chrome.storage.local.get(["freezeDelay", "whitelist", "autoFreeze", "pauseUntil"]);
     if (revision !== revisions.preferences) return;
-    const { freezeDelay, totalSavedMB, whitelist: domains = DEFAULT_WHITELIST } = prefs;
+    const { freezeDelay, whitelist: domains = DEFAULT_WHITELIST } = prefs;
     if (!Array.isArray(domains) || !domains.every(domain => typeof domain === "string")) {
       throw new Error("Cannot read the domain whitelist");
     }
@@ -366,8 +316,6 @@ async function loadPreferences() {
     if (paused) $("#resume").title = `Paused until ${new Date(prefs.pauseUntil).toLocaleTimeString()}`;
     whitelist = domains;
     renderDomains();
-    // An alarm or reset can update the counter while this read is in flight.
-    if (savingsRevision === revisions.savings) renderSavings(totalSavedMB, prefs.savingsByDay);
     if (tabs.length) renderTabs();
   } catch {
     if (revision !== revisions.preferences) return;
@@ -424,17 +372,6 @@ protect.addEventListener("click", async () => {
   }
 });
 
-reset.addEventListener("click", async () => {
-  reset.disabled = true;
-  feedback.textContent = "";
-  try {
-    await request("resetSavings");
-  } catch {
-    reset.disabled = false;
-    feedback.textContent = "Couldn’t reset the estimate. Try again.";
-  }
-});
-
 async function setAutomation(minutes = 0) {
   automatic.disabled = true;
   feedback.textContent = "";
@@ -483,7 +420,7 @@ $("#close-duplicates").addEventListener("click", async () => {
     feedback.textContent = "Couldn’t close duplicate tabs. Try again.";
   } finally {
     button.disabled = false;
-    refresh("tabs");
+    refresh();
   }
 });
 
@@ -494,10 +431,8 @@ async function sleepTabs(type, extra = {}) {
   try {
     const result = await chrome.runtime.sendMessage({ type, ...extra });
     if (!result || result.error) throw new Error("Worker request failed");
-    const { frozen, failed, savingsError, timersError } = result;
-    if (savingsError && timersError) feedback.textContent = `${frozen} put to sleep. The estimate and timers didn’t update.`;
-    else if (savingsError) feedback.textContent = `${frozen} put to sleep. Couldn’t save the estimate.`;
-    else if (timersError) feedback.textContent = `${frozen} put to sleep. Some timers couldn’t be set.`;
+    const { frozen, failed, timersError } = result;
+    if (timersError) feedback.textContent = `${frozen} put to sleep. Some timers couldn’t be set.`;
     else if (failed) feedback.textContent = `${frozen} put to sleep. Chrome couldn’t sleep ${failed}.`;
     else if (frozen) feedback.textContent = frozen === 1 ? "1 tab is sleeping." : `${frozen} tabs are sleeping.`;
     else feedback.textContent = "No background tabs can sleep right now.";
@@ -506,7 +441,7 @@ async function sleepTabs(type, extra = {}) {
   } finally {
     freeze.disabled = false;
     $("#freeze-window").disabled = false;
-    refresh("tabs");
+    refresh();
   }
 }
 freeze.addEventListener("click", () => sleepTabs("freezeNow"));
@@ -522,8 +457,7 @@ $("#freeze-window").addEventListener("click", async () => {
 function refreshAll() {
   feedback.textContent = "";
   loadPreferences();
-  refresh("tabs");
-  refresh("extensions");
+  refresh();
 }
 
 function updateTabView() {
@@ -577,7 +511,7 @@ function scheduleTabs() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    refresh("tabs");
+    refresh();
   });
 }
 for (const event of ["onCreated", "onRemoved", "onActivated", "onMoved", "onAttached", "onReplaced"]) {
@@ -591,15 +525,6 @@ chrome.runtime.onMessage.addListener(message => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.totalSavedMB || changes.savingsByDay) {
-    revisions.savings++;
-    chrome.storage.local.get(["totalSavedMB", "savingsByDay"]).then(prefs => {
-      renderSavings(prefs.totalSavedMB, prefs.savingsByDay);
-    }).catch(() => {});
-  }
   if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) loadPreferences();
 });
-for (const event of ["onInstalled", "onUninstalled", "onEnabled", "onDisabled"]) {
-  chrome.management[event].addListener(() => refresh("extensions"));
-}
 refreshAll();

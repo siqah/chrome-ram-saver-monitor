@@ -99,7 +99,7 @@
   backup.className = "card";
   backup.innerHTML = `
     <h2>Settings file</h2>
-    <p>Save or restore the delay, site list, and per-site delays. The RAM estimate stays on this computer.</p>
+    <p>Save or restore the delay, site list, and per-site delays.</p>
     <div class="backup-actions">
       <button id="export-settings" type="button">Save settings file</button>
       <label class="file">Load settings file <input id="import-settings" type="file" accept="application/json,.json"></label>

@@ -47,7 +47,6 @@ function browser(...initialTabs) {
       onInstalled: event(), onStartup: event(), onMessage: event(),
       sendMessage: async () => {},
     },
-    notifications: { sent: [], create: async (id, options) => chrome.notifications.sent.push({ id, ...options }) },
     commands: { onCommand: event() },
     contextMenus: {
       items: [],
@@ -243,10 +242,6 @@ test("manual rechecks avoid newly pinned tabs; one refusal does not stop the bat
   const result = await b.freeze();
   assert.deepEqual([result.failed, result.frozen], [1, 1]);
   assert.deepEqual(b.discards, [3]);
-  assert.equal(b.settings.totalSavedMB, 150);
-  const today = new Date();
-  const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  assert.equal(b.settings.savingsByDay[key], 150);
 });
 
 test("domain input strips paths, ports and trailing dots and rejects invalid hosts", () => {
@@ -279,7 +274,6 @@ test("defaults protect local sites; removing both survives updates and worker re
   const b = browser({ id: 1, url: "http://localhost:3000/" }, { id: 2, url: "http://127.0.0.1:9000/" });
   await b.chrome.runtime.onInstalled.emit();
   assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
-  assert.equal(b.settings.totalSavedMB, 0);
   assert.equal(b.alarms.size, 0);
   assert.equal((await b.freeze()).frozen, 0);
   await b.send("removeDomain", "localhost");
@@ -309,7 +303,6 @@ test("whitelist edits cancel exact and subdomain timers but not suffix lookalike
   assert.deepEqual(b.discards, []);
   assert.equal((await b.freeze()).frozen, 2);
   assert.deepEqual(b.discards, [3, 4]);
-  assert.equal(b.settings.totalSavedMB, 300);
   await b.send("removeDomain", "github.com");
   assert.deepEqual([...b.alarms.keys()], ["tab_freeze_1", "tab_freeze_2"]);
 });
@@ -321,21 +314,16 @@ test("navigation to a whitelisted host before discard blocks both paths", async 
   await b.fire(1);
   assert.equal((await b.freeze()).frozen, 0);
   assert.deepEqual(b.discards, []);
-  assert.equal(b.settings.totalSavedMB, 0);
 });
 
-test("overlapping alarm and bulk requests count only successes; reset is serialized", async () => {
+test("overlapping alarm and bulk requests discard each eligible tab once", async () => {
   const b = browser({ id: 1 }, { id: 2 }, { id: 3 });
   await b.chrome.runtime.onStartup.emit();
   await Promise.all([b.fire(1), b.freeze(), b.freeze()]);
-  assert.equal(b.settings.totalSavedMB, 450);
+  assert.deepEqual([...b.discards].sort(), [1, 2, 3]);
   b.loadWorker();
   await b.chrome.runtime.onStartup.emit();
-  assert.equal(b.settings.totalSavedMB, 450);
-  b.tabs.get(2).discarded = false;
-  await Promise.all([b.freeze(), b.send("resetSavings")]);
-  assert.equal(b.settings.totalSavedMB, 0);
-  assert.deepEqual(b.settings.savingsByDay, {});
+  assert.equal((await b.freeze()).frozen, 0);
   assert.deepEqual(b.settings.whitelist, ["localhost", "127.0.0.1"]);
 });
 
@@ -349,38 +337,32 @@ test("a tab closing during discard is skipped in both paths and never retried", 
   await b.fire(1);
   const result = await b.freeze();
   assert.deepEqual([result.frozen, result.failed], [0, 0]);
-  assert.equal(b.settings.totalSavedMB, 0);
   assert.equal(b.alarms.size, 0);
 });
 
-test("a refused alarm discard retries only while eligible, without counting the attempt", async () => {
+test("a refused alarm discard retries only while eligible", async () => {
   const b = browser({ id: 1 });
   await b.chrome.runtime.onStartup.emit();
   const discard = b.chrome.tabs.discard;
   b.chrome.tabs.discard = async () => { throw new Error("Cannot discard"); };
   await b.fire(1);
   assert.ok(b.alarms.has("tab_freeze_1"));
-  assert.equal(b.settings.totalSavedMB, 0);
   b.chrome.tabs.discard = discard;
   await b.fire(1);
-  assert.equal(b.settings.totalSavedMB, 150);
+  assert.deepEqual(b.discards, [1]);
   assert.equal(b.alarms.size, 0);
 });
 
-test("a storage write failure preserves the freeze result, cleans alarms and allows later requests", async () => {
+test("a badge failure preserves the freeze result, cleans alarms and allows later requests", async () => {
   const b = browser({ id: 1 }, { id: 2 });
   await b.chrome.runtime.onStartup.emit();
-  const set = b.chrome.storage.local.set;
-  b.chrome.storage.local.set = async () => { throw new Error("Storage full"); };
+  b.chrome.action.setBadgeText = async () => { throw new Error("Badge unavailable"); };
   const result = await b.freeze();
   assert.equal(result.frozen, 2);
-  assert.equal(result.savingsError, true);
   assert.equal(result.timersError, false);
   assert.equal(b.alarms.size, 0);
-  b.chrome.storage.local.set = set;
   b.tabs.get(1).discarded = false;
-  await b.freeze();
-  assert.equal(b.settings.totalSavedMB, 150);
+  assert.equal((await b.freeze()).frozen, 1);
 });
 
 test("closing duplicates keeps the front tab and leaves pinned or audible copies", async () => {
@@ -436,19 +418,6 @@ test("the page menu can sleep, wake, and keep the current site loaded", async ()
   assert.equal(b.tabs.get(1).active, true);
   await b.chrome.contextMenus.onClicked.emit({ menuItemId: "keep-site" }, { id: 1, url: "https://docs.example.org/guide" });
   assert.ok(b.settings.whitelist.includes("docs.example.org"));
-});
-
-test("sleeping tabs posts a notification and a skipped freeze does not", async () => {
-  const b = browser({ id: 1 }, { id: 2, pinned: true });
-  await b.freeze();
-  assert.equal(b.chrome.notifications.sent.length, 1);
-  assert.match(b.chrome.notifications.sent[0].message, /1 tab is sleeping/);
-  await b.freeze();
-  assert.equal(b.chrome.notifications.sent.length, 1);
-  b.tabs.get(1).discarded = false;
-  await b.chrome.runtime.onStartup.emit();
-  await b.fire(1);
-  assert.equal(b.chrome.notifications.sent.length, 2);
 });
 
 test("shared settings travel to sync and a remote change updates this device", async () => {
@@ -510,6 +479,5 @@ test("a rejected timer write does not erase successful discards or block other t
   assert.equal(result.frozen, 1);
   assert.equal(result.failed, 2);
   assert.equal(result.timersError, true);
-  assert.equal(b.settings.totalSavedMB, 150);
   assert.deepEqual([...b.alarms.keys()], ["tab_freeze_3"]);
 });

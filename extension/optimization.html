@@ -10,7 +10,6 @@
   <script src="domains.js" defer></script>
   <script src="backup.js" defer></script>
   <script src="rules.js" defer></script>
-  <script src="optimization.js" defer></script>
 </head>
 <body>
   <main>
@@ -18,24 +17,6 @@
       <div class="brand"><img src="icon48.png" alt="" width="32" height="32"> RAM Saver</div>
       <h1>Settings</h1>
     </header>
-    <section class="card" aria-labelledby="memory-title">
-      <div class="setting">
-        <h2 id="memory-title"><label for="memory-monitor">Show this computer’s RAM</label></h2>
-        <input id="memory-monitor" type="checkbox" role="switch" aria-describedby="memory-help" disabled>
-      </div>
-      <p id="memory-help">This is the whole computer, not just Chrome. The numbers stay on this device.</p>
-      <p id="memory-status" role="status">Checking access…</p>
-      <div id="memory-reading" hidden>
-        <div class="usage"><strong id="memory-percent"></strong> in use</div>
-        <meter id="memory-meter" min="0" max="100" aria-label="System RAM in use"></meter>
-        <dl>
-          <div><dt>Used</dt><dd id="memory-used"></dd></div>
-          <div><dt>Available</dt><dd id="memory-free"></dd></div>
-          <div><dt>Total</dt><dd id="memory-total"></dd></div>
-        </dl>
-      </div>
-      <output id="memory-error" role="status"></output>
-    </section>
   </main>
 </body>
 </html>

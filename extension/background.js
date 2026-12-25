@@ -6,7 +6,6 @@ const PREFIX = "tab_freeze_";
 const SYNC_KEYS = ["freezeDelay", "whitelist", "domainDelays", "minTabs", "autoFreeze"];
 const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const alarmName = id => `${PREFIX}${id}`;
-const SAVED_MB_PER_TAB = 150;
 const RESUME = "resume_automation";
 
 function eligible(tab, whitelist) {
@@ -67,15 +66,12 @@ let applyingSync = false;
 
 async function initialize() {
   await pullSync();
-  const stored = await chrome.storage.local.get(["whitelist", "totalSavedMB"]);
-  const defaults = {};
-  if (stored.whitelist === undefined) defaults.whitelist = DEFAULT_WHITELIST;
-  if (stored.totalSavedMB === undefined) defaults.totalSavedMB = 0;
-  if (Object.keys(defaults).length) await chrome.storage.local.set(defaults);
+  const stored = await chrome.storage.local.get(["whitelist"]);
+  if (stored.whitelist === undefined) await chrome.storage.local.set({ whitelist: DEFAULT_WHITELIST });
   await syncAll(true);
 }
 
-// Serialize alarm delivery, bulk freezes, whitelist edits and counter resets.
+// Serialize alarm delivery, bulk freezes and whitelist edits.
 // Only Chrome holds persistent state; the queue can go away when idle.
 let pending = Promise.resolve();
 function enqueue(task) {
@@ -96,12 +92,9 @@ async function updateBadge() {
     const count = tabs.length;
     await chrome.action.setBadgeBackgroundColor({ color: "#3f6b45" });
     await chrome.action.setBadgeText({ text: count ? String(count) : "" });
-    const { totalSavedMB } = await chrome.storage.local.get("totalSavedMB");
-    const saved = Number.isSafeInteger(totalSavedMB) && totalSavedMB > 0 ? totalSavedMB : 0;
-    const estimate = saved >= 1024 ? `${(saved / 1024).toFixed(1)} GB` : `${saved} MB`;
     await chrome.action.setTitle({
       title: count
-        ? `${count} sleeping ${count === 1 ? "tab" : "tabs"} · about ${estimate} freed`
+        ? `${count} sleeping ${count === 1 ? "tab" : "tabs"}`
         : "Chrome RAM Saver & Monitor",
     });
   } catch {
@@ -174,52 +167,17 @@ async function discardIfEligible(id, whitelist) {
   }
 }
 
-async function announce(count) {
-  if (!count || !chrome.notifications?.create) return;
-  try {
-    await chrome.notifications.create(`slept-${Date.now()}`, {
-      type: "basic",
-      iconUrl: "icon128.png",
-      title: "RAM Saver",
-      message: count === 1 ? "1 tab is sleeping." : `${count} tabs are sleeping.`,
-    });
-  } catch {
-    // A blocked notification should not undo a successful discard.
-  }
-}
-
-function dayKey(date = new Date()) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-async function recordSavings(count) {
-  if (!count) return;
-  const { totalSavedMB, savingsByDay = {} } = await chrome.storage.local.get(["totalSavedMB", "savingsByDay"]);
-  const previous = Number.isSafeInteger(totalSavedMB) && totalSavedMB >= 0 ? totalSavedMB : 0;
-  const history = savingsByDay && typeof savingsByDay === "object" && !Array.isArray(savingsByDay) ? { ...savingsByDay } : {};
-  const today = dayKey();
-  const earlier = Number.isSafeInteger(history[today]) && history[today] >= 0 ? history[today] : 0;
-  history[today] = earlier + count * SAVED_MB_PER_TAB;
-  const kept = Object.fromEntries(Object.entries(history).sort(([a], [b]) => a.localeCompare(b)).slice(-14));
-  await chrome.storage.local.set({ totalSavedMB: previous + count * SAVED_MB_PER_TAB, savingsByDay: kept });
-  await updateBadge();
-}
-
 async function freezeNow(tabId = null, windowId = null) {
   const query = Number.isInteger(windowId) ? { windowId } : {};
   const [tabs, { whitelist }] = await Promise.all([chrome.tabs.query(query), settings()]);
   const candidates = tabs.filter(tab => (tabId === null || tab.id === tabId) && eligible(tab, whitelist));
   const results = await Promise.all(candidates.map(tab => discardIfEligible(tab.id, whitelist)));
   const frozen = results.filter(result => result === "frozen").length;
-  // Neither bookkeeping failure should hide confirmed discards or prevent
-  // the other operation (e.g. restoring timers after a storage write fails).
-  const [savings, timers] = await Promise.allSettled([recordSavings(frozen), syncAll()]);
-  await announce(frozen);
+  // A timer failure should not hide confirmed discards.
+  const [timers] = await Promise.allSettled([syncAll()]);
   return {
     frozen, failed: results.filter(result => result === "failed").length,
-    savingsError: savings.status === "rejected", timersError: timers.status === "rejected",
+    timersError: timers.status === "rejected",
   };
 }
 
@@ -372,10 +330,6 @@ chrome.alarms.onAlarm.addListener(alarm => {
     if (!automatic || (minTabs > 1 && (await chrome.tabs.query({})).length < minTabs)) return;
     const result = await discardIfEligible(id, whitelist);
     try {
-      if (result === "frozen") {
-        await recordSavings(1);
-        await announce(1);
-      }
       if (result === "failed") await syncTab(id);
     } finally {
       notifyPopup();
@@ -411,13 +365,6 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     case "closeDuplicates": task = closeDuplicates; break;
     case "addDomain":
     case "removeDomain": task = () => editWhitelist(message); break;
-    case "resetSavings":
-      task = async () => {
-        await chrome.storage.local.set({ totalSavedMB: 0, savingsByDay: {} });
-        await updateBadge();
-        return { ok: true };
-      };
-      break;
     default: return;
   }
   enqueue(task).then(respond, () => respond({ error: true }));
@@ -439,5 +386,3 @@ if (chrome.commands?.onCommand) {
     }
   });
 }
-
-if (chrome.permissions) importScripts("memory.js");

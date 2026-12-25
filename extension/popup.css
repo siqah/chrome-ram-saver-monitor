@@ -82,57 +82,23 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
 .grouped { --accent: #c4b49a; }
 .summary {
   display: grid;
-  grid-template-columns: 78px 1fr;
+  grid-template-columns: 64px 1fr;
   gap: 4px 10px;
-  padding: 10px 12px 8px;
+  align-items: center;
+  padding: 10px 12px;
   margin: 4px 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
   font-variant-numeric: tabular-nums;
 }
-.today {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-}
-.today:empty { display: none; }
-.savings {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
-.savings span { display: block; color: var(--muted); font-size: 11px; }
-.savings strong { font-size: 22px; font-weight: 650; letter-spacing: 0; }
-#reset { padding: 3px 6px; font-size: 12px; color: var(--muted); }
-#reset:enabled:hover { color: var(--ink); }
-#reset:disabled { opacity: .55; }
-.chart {
-  position: relative;
+.counts {
   display: grid;
   justify-items: center;
-  align-content: center;
-  width: 72px;
-  height: 72px;
   color: var(--muted);
   font-size: 11px;
 }
-.chart strong { color: var(--ink); font-size: 22px; line-height: 1; font-weight: 650; }
-.chart svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-  stroke-width: 8;
-  stroke: #3d3932;
-}
-.chart circle[class] { stroke: var(--accent); stroke-dasharray: 0 101; }
+.counts strong { color: var(--ink); font-size: 22px; line-height: 1; font-weight: 650; }
 .legend button {
   width: 100%;
   height: 24px;
@@ -225,20 +191,17 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
   color: var(--muted);
   font-size: 12px;
 }
-main { --rows: 5; --extension-rows: 2; --feedback-rows: 0; }
+main { --rows: 7; --feedback-rows: 0; }
 main:has(#feedback:not(:empty)) { --feedback-rows: 1; }
-#tabs { position: relative; --shared-rows: 0; --tools-rows: 0; }
-main:has(#extensions[open]) #tabs { --shared-rows: var(--extension-rows); }
+#tabs { position: relative; --tools-rows: 0; }
 #tabs:has(#tab-tools:not([hidden])) { --tools-rows: 1; }
 #tabs ul {
-  max-height: max(30px, calc((var(--rows) - var(--shared-rows) - var(--feedback-rows) - var(--tools-rows)) * 30px));
+  max-height: max(30px, calc((var(--rows) - var(--feedback-rows) - var(--tools-rows)) * 30px));
 }
-main:has(#tabs[open]) #extensions ul { max-height: calc(var(--extension-rows) * 30px); }
 @media (min-resolution: 2dppx) and (max-height: 540px) {
-  main { --rows: 3; --extension-rows: 1; padding-bottom: 6px; }
+  main { --rows: 4; padding-bottom: 6px; }
   header { min-height: 48px; }
 }
-details + details { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
 summary {
   height: 34px;
   gap: 8px;
@@ -313,14 +276,6 @@ li.openable:hover { background: #ffffff0a; }
 .badge svg { width: 12px; height: 12px; }
 .tab-action { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--clay); }
 .tab-action svg { width: 14px; height: 14px; }
-.enabled { color: var(--muted); gap: 6px; }
-.enabled::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--moss);
-}
 dialog {
   width: 332px;
   max-width: calc(100% - 24px);
@@ -393,7 +348,6 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
 :root[data-theme="light"] #domain,
 :root[data-theme="light"] #minutes,
 :root[data-theme="light"] #custom-delay button { background: #fff; }
-:root[data-theme="light"] .chart svg { stroke: #e4dcd0; }
 :root[data-theme="light"] #domains li { background: #efe8dc; }
 :root[data-theme="light"] button:enabled:hover,
 :root[data-theme="light"] summary:hover,
@@ -422,11 +376,9 @@ dialog p { margin: 8px 0 12px; color: var(--muted); }
   :root:not([data-theme="dark"]) #domain,
   :root:not([data-theme="dark"]) #minutes,
   :root:not([data-theme="dark"]) #custom-delay button { background: #fff; }
-  :root:not([data-theme="dark"]) .chart svg { stroke: #e4dcd0; }
   :root:not([data-theme="dark"]) #domains li { background: #efe8dc; }
 }
 
 @media (max-width: 320px) {
   body { width: 100%; }
-  .summary { grid-template-columns: 64px 1fr; }
 }
