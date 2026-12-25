@@ -27,9 +27,10 @@ each window. **Still loaded** means a background tab has not been put to sleep.
 not measured memory usage. Click a tab row to open that tab. Only local
 icons are used; remote favicons fall back to initials.
 
-The toolbar badge shows how many tabs are sleeping. **Aa** switches the light
-or dark theme. The choice is saved on this computer. Until you pick one, the
-popup follows the system theme.
+The toolbar badge shows how many tabs are sleeping. The gear opens Settings.
+The sun or moon switches the light or dark theme. The choice is saved on this
+computer. Until you pick one, the popup follows the system theme. The circular
+arrow reloads the tab list.
 
 ## Freezing tabs
 

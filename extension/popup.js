@@ -69,6 +69,16 @@ function showList(rows, emptyMessage, count = rows.length) {
   list.replaceChildren(...rows);
 }
 
+function actionIcon(href) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", href);
+  svg.append(use);
+  return svg;
+}
+
 function tabAction(row, tab, label, type, icon) {
   const button = document.createElement("button");
   button.title = label;
@@ -201,10 +211,10 @@ function renderTabList() {
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · sleeping");
     }
-    if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", $("#refresh svg"));
+    if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", actionIcon("#wake"));
     if (state === "using" && badge !== "protected" && badge !== "grouped" && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
-      tabAction(row, tab, "Sleep tab", "freezeTab", $("#optimization svg"));
+      tabAction(row, tab, "Sleep tab", "freezeTab", actionIcon("#sleep"));
     }
     row.classList.add("openable");
     row.tabIndex = 0;
@@ -489,11 +499,21 @@ for (const [state, label] of Object.entries(states)) {
   });
 }
 
+function currentTheme() {
+  return document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+}
+
+function syncThemeButton() {
+  const next = currentTheme() === "light" ? "dark" : "light";
+  const button = $("#theme");
+  button.querySelector("use").setAttribute("href", next === "dark" ? "#moon" : "#sun");
+  button.title = button.ariaLabel = `Switch to ${next} theme`;
+}
+
 $("#theme").addEventListener("click", async () => {
-  const light = document.documentElement.dataset.theme === "light" ||
-    (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: light)").matches);
   try {
-    await chrome.storage.local.set({ theme: light ? "dark" : "light" });
+    await chrome.storage.local.set({ theme: currentTheme() === "light" ? "dark" : "light" });
   } catch {
     feedback.textContent = "Couldn’t change the theme.";
   }
@@ -525,6 +545,9 @@ chrome.runtime.onMessage.addListener(message => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.theme) syncThemeButton();
   if (changes.freezeDelay || changes.whitelist || changes.autoFreeze || changes.pauseUntil) loadPreferences();
 });
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", syncThemeButton);
+syncThemeButton();
 refreshAll();

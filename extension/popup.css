@@ -52,14 +52,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
 #status { font-size: 11px; color: var(--muted); white-space: nowrap; }
 #status.live { color: var(--moss); }
 #status.error { color: #e7a08a; }
-#theme {
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-#optimization, #refresh {
+#theme, #optimization, #refresh {
   display: grid;
   place-items: center;
   width: 28px;
@@ -67,7 +60,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0; }
   color: var(--muted);
   text-decoration: none;
 }
-#optimization:hover, #refresh:hover { color: var(--ink); }
+#theme:hover, #optimization:hover, #refresh:hover { color: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   #refresh.spinning svg { animation: spin .45s ease-out; }
   @keyframes spin { to { transform: rotate(360deg); } }

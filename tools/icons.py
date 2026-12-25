@@ -1,24 +1,70 @@
 """Regenerate the toolbar icons with only the Python standard library."""
+from math import hypot
 from pathlib import Path
 from struct import pack
 from zlib import compress, crc32
 
+PAPER = (28, 27, 25, 255)       # #1c1b19
+PANEL = (38, 36, 31, 255)       # #26241f
+LINE = (58, 54, 47, 255)        # #3a362f
+CLAY = (224, 138, 85, 255)      # #e08a55  in front
+MOSS = (143, 191, 122, 255)     # #8fbf7a  sleeping
+INK = (244, 239, 230, 255)      # #f4efe6
+MUTED = (176, 168, 156, 255)    # #b0a89c
+
+
+def rounded_square(x, y, half, radius):
+    u, v = abs(x - 16), abs(y - 16)
+    return (max(0, u - half + radius)**2 +
+            max(0, v - half + radius)**2 <= radius**2)
+
+
+def rounded_rect(x, y, x0, y0, x1, y1, radius):
+    if x0 + radius <= x <= x1 - radius and y0 <= y <= y1:
+        return True
+    if y0 + radius <= y <= y1 - radius and x0 <= x <= x1:
+        return True
+    for cx, cy in ((x0 + radius, y0 + radius), (x1 - radius, y0 + radius),
+                   (x0 + radius, y1 - radius), (x1 - radius, y1 - radius)):
+        if hypot(x - cx, y - cy) <= radius:
+            return True
+    return False
+
+
+def tab_shape(x, y, x0, y0, x1, y1):
+    # Browser tab: rounded body plus a short top ear.
+    body = rounded_rect(x, y, x0, y0 + 2.4, x1, y1, 2.4)
+    ear = rounded_rect(x, y, x0, y0, x0 + 8.2, y0 + 4.6, 1.6)
+    return body or ear
+
+
+def crescent(x, y, cx, cy, radius):
+    outer = hypot(x - cx, y - cy) <= radius
+    inner = hypot(x - (cx + radius * 0.46), y - (cy - 0.1)) <= radius * 0.74
+    return outer and not inner
+
 
 def pixel(x, y):
-    # Fold into a quadrant of a 32-unit square.
-    u, v = abs(x - 16), abs(y - 16)
-
-    def square(half, radius):
-        return (max(0, u - half + radius)**2 +
-                max(0, v - half + radius)**2 <= radius**2)
-
-    if not square(16, 8):
+    if not rounded_square(x, y, 15.2, 6.4):
         return (0, 0, 0, 0)
-    pin = min(abs(min(u, v) - 4.5), min(u, v)) <= 1 and 7 <= max(u, v) <= 11
-    if pin or (square(8.5, 2.8) and not square(6.25, 1.2)) or square(3.5, 1):
-        return (30, 22, 61, 255)
-    t = (x + 1.5 * y) / 80
-    return (round(204 - 64*t), round(183 - 74*t), 255, 255)
+    if not rounded_square(x, y, 14.1, 5.6):
+        return LINE
+
+    # Sleeping tab sits behind and to the right.
+    if tab_shape(x, y, 12.0, 5.6, 27.0, 20.8):
+        if crescent(x, y, 21.2, 13.4, 3.5):
+            return INK
+        return MOSS
+
+    # Front tab stays awake, matching the popup clay accent.
+    if tab_shape(x, y, 5.0, 11.0, 21.6, 26.6):
+        if rounded_rect(x, y, 7.8, 17.6, 18.8, 19.6, 0.8):
+            return PAPER
+        return CLAY
+
+    if rounded_square(x, y, 12.6, 4.8):
+        return PANEL
+    return PAPER
 
 
 def chunk(kind, data):
