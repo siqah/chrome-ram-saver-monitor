@@ -315,7 +315,6 @@ async function freezeNow(tabId = null, windowId = null) {
   const [timers] = await Promise.allSettled([syncAll()]);
   return {
     frozen, failed: results.filter(result => result === "failed").length,
-    skipped: results.filter(result => result === "skipped").length,
     timersError: timers.status === "rejected",
   };
 }
@@ -587,7 +586,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
         locked: prefs.locked, managed: prefs.managed, adminWhitelist: prefs.adminWhitelist,
         whitelist: prefs.whitelist, workspaces: prefs.workspaces, profiles: prefs.profiles,
         windowProfiles: prefs.windowProfiles, freezeDelay: prefs.delayInMinutes,
-        minTabs: prefs.minTabs, autoFreeze: prefs.autoFreeze,
+        autoFreeze: prefs.autoFreeze,
       };
     }; break;
     default: return;

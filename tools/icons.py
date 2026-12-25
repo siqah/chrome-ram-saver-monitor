@@ -10,7 +10,6 @@ LINE = (58, 54, 47, 255)        # #3a362f
 CLAY = (224, 138, 85, 255)      # #e08a55  in front
 MOSS = (143, 191, 122, 255)     # #8fbf7a  sleeping
 INK = (244, 239, 230, 255)      # #f4efe6
-MUTED = (176, 168, 156, 255)    # #b0a89c
 
 
 def rounded_square(x, y, half, radius):

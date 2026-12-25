@@ -315,8 +315,8 @@ dialog::backdrop { background: #100e0ccc; }
 #custom-delay button[value=save] { background: var(--clay); color: var(--clay-ink); border-color: var(--clay); }
 .dialog-heading, #domain-form, #domains { display: flex; align-items: center; gap: 8px; }
 h2 { margin: 0; font-size: 15px; font-weight: 650; }
-#close, #domains button { display: grid; place-items: center; width: 26px; height: 26px; }
-#close { margin-left: auto; }
+#close, #close-workspaces, #domains button { display: grid; place-items: center; width: 26px; height: 26px; }
+#close, #close-workspaces { margin-left: auto; }
 dialog p { margin: 8px 0 12px; color: var(--muted); }
 #domain {
   flex: 1;

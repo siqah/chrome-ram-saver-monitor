@@ -7,7 +7,6 @@
   --text: #f4efe6;
   --muted: #b0a89c;
   --violet: #e08a55;
-  --accent-ink: #2a160c;
   --warning: #e7a08a;
   font: 15px/1.5 "Segoe UI", "Helvetica Neue", sans-serif;
   color: var(--text);
@@ -84,7 +83,6 @@ output:not(:empty) { display: block; margin-top: 12px; font-size: 14px; color: v
   --text: #2a261f;
   --muted: #6f675c;
   --violet: #c4652e;
-  --accent-ink: #fff8f2;
   --warning: #a14b32;
 }
 @media (prefers-color-scheme: light) {
@@ -97,7 +95,6 @@ output:not(:empty) { display: block; margin-top: 12px; font-size: 14px; color: v
     --text: #2a261f;
     --muted: #6f675c;
     --violet: #c4652e;
-    --accent-ink: #fff8f2;
     --warning: #a14b32;
   }
 }

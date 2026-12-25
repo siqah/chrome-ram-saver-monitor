@@ -97,8 +97,7 @@
             locked: false, managed: false, adminWhitelist: [],
             whitelist: preferences.whitelist, workspaces: preferences.workspaces || [],
             profiles: preferences.profiles || [], windowProfiles: preferences.windowProfiles || {},
-            freezeDelay: preferences.freezeDelay, minTabs: preferences.minTabs ?? 1,
-            autoFreeze: preferences.autoFreeze !== false,
+            freezeDelay: preferences.freezeDelay, autoFreeze: preferences.autoFreeze !== false,
           };
         }
         if (type === "saveWorkspace") {

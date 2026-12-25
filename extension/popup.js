@@ -214,10 +214,10 @@ function renderTabList() {
       label.title = `Protected · ${states[state]}`;
       if (state === "freed") label.append(" · sleeping");
     }
-    if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", actionIcon("#wake"));
+    if (state === "freed") tabAction(row, tab, "Wake tab", "restoreTab", actionIcon("#sun"));
     if (state === "using" && badge !== "protected" && badge !== "grouped" && !tab.pinned && !tab.audible &&
         tab.autoDiscardable !== false && /^(https?|file):/.test(tab.url)) {
-      tabAction(row, tab, "Sleep tab", "freezeTab", actionIcon("#sleep"));
+      tabAction(row, tab, "Sleep tab", "freezeTab", actionIcon("#moon"));
     }
     row.classList.add("openable");
     row.tabIndex = 0;

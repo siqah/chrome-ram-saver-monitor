@@ -55,8 +55,9 @@ arrow reloads the tab list.
 
 The service worker uses one-shot `chrome.alarms` named `tab_freeze_<tabId>`.
 It rechecks each tab before discard and reconciles timers on startup and
-installation. It stores no titles, full URLs, or history. Chrome limits the number
-of active alarms per extension; tabs without an alarm have no countdown.
+installation. Alarm names contain only a tab ID. Saved workspaces keep the
+URLs and titles you chose to store. Chrome limits the number of active alarms
+per extension; tabs without an alarm have no countdown.
 
 ## Domain whitelist
 
